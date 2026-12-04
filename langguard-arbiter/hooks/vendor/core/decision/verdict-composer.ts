@@ -24,7 +24,11 @@ export interface ComposeVerdictInput {
   approval_status: ComposeApprovalStatus;
   /** SCOPE risk tier for this tool; null when unknown or not classified. */
   scope_tier: RiskTier | null;
-  /** true for non-mcp__ tools (Bash/Edit/Write/Grep/etc.) — not gated in v1. */
+  /**
+   * true for non-mcp__ tools (Bash/Edit/Write/Grep/etc.). Rule 5 allows them here. With
+   * `nativeAutoAllow: false` the native tool gate of the adapters decides a gated native
+   * tool before this table (clients/arbiter-shell native-gate.ts).
+   */
   isNativeTool: boolean;
   /** true when the tool name matches the bundled catastrophic deny-list. */
   isCatastrophic: boolean;
@@ -90,8 +94,9 @@ export function composeVerdict(input: ComposeVerdictInput): ComposeVerdictOutput
     return { verdict: 'BLOCK', reason: `Policy violation in enforce mode: ${details}`, appliedRule: 'enforce_violation' };
   }
 
-  // Rule 5 — isNativeTool (v1, not catastrophic — already guarded by rule 2)
-  // SCREEN+EVIDENCE auto-ALLOW for native tools.
+  // Rule 5 — isNativeTool (not catastrophic — already guarded by rule 2)
+  // SCREEN+EVIDENCE auto-ALLOW for native tools. A blocking violation of a policy that
+  // names the tool has already fired (rule 4).
   if (isNativeTool) {
     return { verdict: 'ALLOW', appliedRule: 'native_auto_allow' };
   }

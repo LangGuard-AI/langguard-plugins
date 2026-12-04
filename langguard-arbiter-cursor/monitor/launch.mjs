@@ -15352,17 +15352,17 @@ var require_dns = __commonJS({
         const timestamp2 = Date.now();
         const records = { records: { 4: null, 6: null } };
         let minTTL = this.#maxTTL;
-        for (const record2 of addresses) {
-          record2.timestamp = timestamp2;
-          if (typeof record2.ttl === "number") {
-            record2.ttl = Math.min(record2.ttl, this.#maxTTL);
-            minTTL = Math.min(minTTL, record2.ttl);
+        for (const record3 of addresses) {
+          record3.timestamp = timestamp2;
+          if (typeof record3.ttl === "number") {
+            record3.ttl = Math.min(record3.ttl, this.#maxTTL);
+            minTTL = Math.min(minTTL, record3.ttl);
           } else {
-            record2.ttl = this.#maxTTL;
+            record3.ttl = this.#maxTTL;
           }
-          const familyRecords = records.records[record2.family] ?? { ips: [] };
-          familyRecords.ips.push(record2);
-          records.records[record2.family] = familyRecords;
+          const familyRecords = records.records[record3.family] ?? { ips: [] };
+          familyRecords.ips.push(record3);
+          records.records[record3.family] = familyRecords;
         }
         this.storage.set(origin.hostname, records, { ttl: minTTL });
       }
@@ -29422,23 +29422,23 @@ var require_path = __commonJS({
         return null;
       }
     }
-    var isAbsolute = (
+    var isAbsolute2 = (
       /**
        * Tests if the specified path is absolute.
        * @param {string} path Path to test
        * @returns {boolean} `true` if path is absolute
        */
-      path.isAbsolute = function isAbsolute2(path2) {
+      path.isAbsolute = function isAbsolute3(path2) {
         return /^(?:\/|\w+:|\\\\\w+)/.test(path2);
       }
     );
-    var normalize = (
+    var normalize2 = (
       /**
        * Normalizes the specified path.
        * @param {string} path Path to normalize
        * @returns {string} Normalized path
        */
-      path.normalize = function normalize2(path2) {
+      path.normalize = function normalize3(path2) {
         var normalizedUrl = normalizeUrl(path2);
         if (normalizedUrl)
           return normalizedUrl;
@@ -29449,7 +29449,7 @@ var require_path = __commonJS({
           path2 = path2.substring(2);
         }
         path2 = path2.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-        var parts = path2.split("/"), absolute = isAbsolute(path2), prefix = "";
+        var parts = path2.split("/"), absolute = isAbsolute2(path2), prefix = "";
         if (absolute)
           prefix = parts.shift() + "/";
         for (var i = 0; i < parts.length; ) {
@@ -29473,12 +29473,12 @@ var require_path = __commonJS({
       if (resolvedUrl)
         return resolvedUrl;
       if (!alreadyNormalized)
-        includePath = normalize(includePath);
-      if (isAbsolute(includePath))
+        includePath = normalize2(includePath);
+      if (isAbsolute2(includePath))
         return includePath;
       if (!alreadyNormalized)
-        originPath = normalize(originPath);
-      return (originPath = originPath.replace(/(?:\/|^)[^/]+$/, "")).length ? normalize(originPath + "/" + includePath) : includePath;
+        originPath = normalize2(originPath);
+      return (originPath = originPath.replace(/(?:\/|^)[^/]+$/, "")).length ? normalize2(originPath + "/" + includePath) : includePath;
     };
   }
 });
@@ -33812,22 +33812,22 @@ var require_protobufjs = __commonJS({
 
 // arbiter-cursor/plugin/monitor/launch.mjs
 import { parseArgs } from "node:util";
-import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync7, readFileSync as readFileSync14 } from "node:fs";
-import { join as join19 } from "node:path";
+import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync7, readFileSync as readFileSync15 } from "node:fs";
+import { join as join20 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { homedir as homedir10 } from "node:os";
+import { homedir as homedir11 } from "node:os";
 
 // arbiter-core/src/daemon/monitor-assembly.ts
 import {
-  writeFileSync as writeFileSync5,
+  writeFileSync as writeFileSync6,
   mkdirSync as mkdirSync6,
-  mkdtempSync as mkdtempSync4,
-  renameSync as renameSync7,
-  rmSync as rmSync7
+  mkdtempSync as mkdtempSync5,
+  renameSync as renameSync8,
+  rmSync as rmSync8
 } from "node:fs";
-import { join as join17 } from "node:path";
+import { join as join18 } from "node:path";
 import { randomBytes as randomBytes4, randomUUID as randomUUID2 } from "node:crypto";
-import { homedir as homedir8, hostname as osHostname2 } from "node:os";
+import { homedir as homedir9, hostname as osHostname2 } from "node:os";
 
 // arbiter-core/src/daemon/server.ts
 import { createServer } from "node:http";
@@ -34039,12 +34039,12 @@ var sealResponseBody = (keys, bound, plain) => seal(keys, ivFor("resp", bound.no
 var openResponseBody = (keys, bound, sealed) => open(keys, ivFor("resp", bound.nonce), responseAad(bound), sealed);
 var sha256Hex = (body) => createHash("sha256").update(body).digest("hex");
 function requestMac(keys, input2) {
-  const text = [input2.method.toUpperCase(), input2.path, input2.ts, input2.nonce, sha256Hex(input2.body)].join("\n");
-  return createHmac("sha256", keys.req).update(text).digest("hex");
+  const text2 = [input2.method.toUpperCase(), input2.path, input2.ts, input2.nonce, sha256Hex(input2.body)].join("\n");
+  return createHmac("sha256", keys.req).update(text2).digest("hex");
 }
 function responseMac(keys, input2) {
-  const text = [input2.nonce, String(input2.status), sha256Hex(input2.body)].join("\n");
-  return createHmac("sha256", keys.resp).update(text).digest("hex");
+  const text2 = [input2.nonce, String(input2.status), sha256Hex(input2.body)].join("\n");
+  return createHmac("sha256", keys.resp).update(text2).digest("hex");
 }
 function sealRequest(keys, input2) {
   const ts = String(input2.now ?? Date.now());
@@ -34196,16 +34196,16 @@ function parseSddl(sddl) {
   const parts = SDDL_RE.exec(sddl.trim());
   if (!parts) return null;
   if (parts[2].includes("NO_ACCESS_CONTROL")) return null;
-  const text = parts[3];
+  const text2 = parts[3];
   const aces = [];
   let depth = 0;
   let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const char = text.charAt(i);
-    if (depth === 0 && char !== "(") return text.startsWith("S:", i) ? { owner: parts[1], aces } : null;
+  for (let i = 0; i < text2.length; i++) {
+    const char = text2.charAt(i);
+    if (depth === 0 && char !== "(") return text2.startsWith("S:", i) ? { owner: parts[1], aces } : null;
     if (char === "(" && depth++ === 0) start = i + 1;
     if (char === ")" && --depth === 0) {
-      const fields = text.slice(start, i).split(";");
+      const fields = text2.slice(start, i).split(";");
       if (fields.length < 6) return null;
       aces.push({ type: fields[0], trustee: fields[5] });
     }
@@ -34252,7 +34252,7 @@ function makeOwnerOnlyDir(dir, userSid, exec) {
 }
 var currentUserSid = (exec) => parseUserSid(exec("whoami.exe", ["/user", "/fo", "csv", "/nh"]));
 var powershell = (exec, command, timeoutMs) => exec(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", command], timeoutMs);
-var quotedForPowershell = (text) => `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+var quotedForPowershell = (text2) => `'${text2.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
 function readSddls(dirs, exec) {
   const lines = powershell(exec, `(Get-Acl -LiteralPath ${dirs.map(quotedForPowershell).join(",")}).Sddl`).split(/\r?\n/).filter((line) => line.trim() !== "");
   return lines.length === dirs.length ? lines : null;
@@ -34284,8 +34284,8 @@ function runDirTrustFile(runDir, env = process.env) {
 }
 function readRunDirTrust(runDir, env = process.env) {
   try {
-    const record2 = JSON.parse(readFileSync2(runDirTrustFile(runDir, env), "utf8"));
-    return (record2?.state === "ok" || record2?.state === "failed") && Number.isFinite(record2.checkedAt) ? record2 : null;
+    const record3 = JSON.parse(readFileSync2(runDirTrustFile(runDir, env), "utf8"));
+    return (record3?.state === "ok" || record3?.state === "failed") && Number.isFinite(record3.checkedAt) ? record3 : null;
   } catch {
     return null;
   }
@@ -34762,10 +34762,10 @@ async function stopLegacyDaemon(input2) {
 function unsignedHealth(port, timeoutMs) {
   return new Promise((resolve) => {
     const req = httpRequest2({ host: "127.0.0.1", port, path: "/health", method: "GET", agent: false }, (res) => {
-      let text = "";
-      res.on("data", (chunk) => text += chunk.toString("utf8"));
+      let text2 = "";
+      res.on("data", (chunk) => text2 += chunk.toString("utf8"));
       res.on("error", () => resolve(false));
-      res.on("end", () => resolve(res.statusCode === 200 && /"status"\s*:\s*"ok"/.test(text)));
+      res.on("end", () => resolve(res.statusCode === 200 && /"status"\s*:\s*"ok"/.test(text2)));
     });
     req.on("error", () => resolve(false));
     const timer = setTimeout(() => req.destroy(new Error("timed out")), timeoutMs);
@@ -47888,8 +47888,8 @@ function ko_default() {
 }
 
 // node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text) => {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+var capitalizeFirstCharacter = (text2) => {
+  return text2.charAt(0).toUpperCase() + text2.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -55191,8 +55191,8 @@ function rewriteKeyNames(ctx) {
       bySchema.set(entry.schema, entry);
   }
   const rewrites = /* @__PURE__ */ new Map();
-  for (const record2 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record2);
+  for (const record3 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record3);
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
@@ -58345,10 +58345,24 @@ var ArbiterConfigSchema = external_exports.object({
    */
   hostedClientTokens: external_exports.enum(["off", "accept", "require"]).default("off"),
   /**
-   * When true, native tools (non-mcp__) get SCREEN+EVIDENCE+auto-ALLOW
-   * (rule 5 in composeVerdict). Can only be tightened by project config.
+   * The switch of the native tool gate. When true, native tools (non-mcp__) get
+   * SCREEN+EVIDENCE+auto-ALLOW (rule 5 in composeVerdict) and the shim sends no
+   * native call to the daemon. When false (the default), each call of a gated
+   * native tool gets a decision before it runs: the catastrophic list blocks, the
+   * shell classifier follows `nativeClassifier`, and a call goes to the server
+   * only when the bundle says that an enabled policy names the tool.
+   * Can only be tightened by project config.
    */
-  nativeAutoAllow: external_exports.boolean().default(true),
+  nativeAutoAllow: external_exports.boolean().default(false),
+  /**
+   * What the verdict of the shell classifier does to a native tool call.
+   *  - 'record' (default): the call runs and the audit record holds the verdict
+   *    that the classifier gave.
+   *  - 'enforce': the verdict applies (BLOCK, or ASK for a human).
+   * The catastrophic list blocks in both. Project config can only tighten
+   * 'record' to 'enforce'.
+   */
+  nativeClassifier: external_exports.enum(["record", "enforce"]).default("record"),
   /**
    * Small bundled deny-list for catastrophic native-tool invocations that
    * must be blocked regardless of approval status.
@@ -58403,6 +58417,7 @@ function mergeConfigs(global2, project) {
       merged.nativeAutoAllow = project.nativeAutoAllow;
     }
   }
+  if (project.nativeClassifier === "enforce") merged.nativeClassifier = "enforce";
   if (project.stopBlockCap !== void 0) {
     merged.stopBlockCap = Math.min(global2.stopBlockCap, project.stopBlockCap);
   }
@@ -58411,10 +58426,7 @@ function mergeConfigs(global2, project) {
     const additions = project.catastrophicDenyList.filter((e) => !existing.has(e));
     merged.catastrophicDenyList = [...global2.catastrophicDenyList, ...additions];
   }
-  if (project.daemonPort !== void 0) merged.daemonPort = project.daemonPort;
-  if (project.gateMatcher !== void 0) merged.gateMatcher = project.gateMatcher;
-  if (project.grailRingBufferSize !== void 0) merged.grailRingBufferSize = project.grailRingBufferSize;
-  if (project.apiKey !== void 0) merged.apiKey = project.apiKey;
+  if (project.grailRingBufferSize !== void 0) merged.grailRingBufferSize = Math.max(global2.grailRingBufferSize, project.grailRingBufferSize);
   return merged;
 }
 
@@ -58427,8 +58439,8 @@ function projectConfigPath(cwd = process.cwd()) {
 }
 function loadYamlFile(filePath) {
   try {
-    const text = readFileSync6(filePath, "utf8");
-    return load(text) ?? {};
+    const text2 = readFileSync6(filePath, "utf8");
+    return load(text2) ?? {};
   } catch (err) {
     const code = err.code;
     if (code === "ENOENT") return null;
@@ -58857,7 +58869,7 @@ function readOrEmpty(path) {
     return "";
   }
 }
-var lineCount = (text) => text.split("\n").filter((line) => line.trim() !== "").length;
+var lineCount = (text2) => text2.split("\n").filter((line) => line.trim() !== "").length;
 var IpcPostureCounter = class {
   pendingFailures = 0;
   sentFailures = 0;
@@ -59274,6 +59286,7 @@ var SessionStore = class {
   maxActions;
   stopBlockCap;
   allowTtlMs;
+  maxUserHosts;
   maxCachedVerdicts;
   now;
   constructor(opts = {}, now = () => Date.now()) {
@@ -59282,6 +59295,7 @@ var SessionStore = class {
     this.maxActions = opts.maxActions ?? 500;
     this.stopBlockCap = opts.stopBlockCap ?? 2;
     this.allowTtlMs = opts.allowTtlMs ?? 60 * 1e3;
+    this.maxUserHosts = opts.maxUserHosts ?? 200;
     this.maxCachedVerdicts = opts.maxCachedVerdicts ?? 1e3;
     this.now = now;
   }
@@ -59291,7 +59305,7 @@ var SessionStore = class {
     if (entry) {
       this.sessions.delete(sessionId);
     } else {
-      entry = { lastSeen: 0, actions: [], verdictCache: /* @__PURE__ */ new Map(), stopBlockCount: 0 };
+      entry = { lastSeen: 0, actions: [], verdictCache: /* @__PURE__ */ new Map(), stopBlockCount: 0, userHosts: /* @__PURE__ */ new Set() };
     }
     entry.lastSeen = this.now();
     this.sessions.set(sessionId, entry);
@@ -59345,6 +59359,28 @@ var SessionStore = class {
       if (oldest !== void 0) e.verdictCache.delete(oldest);
     }
     e.verdictCache.set(key, { ...value, cachedAt: this.now() });
+  }
+  /**
+   * Keep the hosts that the user named in a prompt. A new host can change a verdict of the
+   * unlisted host policy, so it drops the verdict cache of the session.
+   */
+  addUserHosts(sessionId, hosts) {
+    const e = this.touch(sessionId);
+    let added = false;
+    for (const host2 of hosts) {
+      if (!e.userHosts.delete(host2)) added = true;
+      e.userHosts.add(host2);
+    }
+    for (const oldest of e.userHosts) {
+      if (e.userHosts.size <= this.maxUserHosts) break;
+      e.userHosts.delete(oldest);
+    }
+    if (added) e.verdictCache.clear();
+  }
+  /** The hosts that the user named in this session, oldest first. */
+  userHosts(sessionId) {
+    const e = this.sessions.get(sessionId);
+    return e ? [...e.userHosts] : [];
   }
   /**
    * Stop loop-guard. Returns true if a Stop block should still be issued (under the
@@ -59870,8 +59906,8 @@ var K = new Uint32Array([
   3329325298
 ]);
 var rotr = (x, n) => x >>> n | x << 32 - n;
-function sha256Hex2(text) {
-  const bytes = new TextEncoder().encode(text);
+function sha256Hex2(text2) {
+  const bytes = new TextEncoder().encode(text2);
   const total = bytes.length + 9 + 63 & ~63;
   const block = new Uint8Array(total);
   block.set(bytes);
@@ -59987,7 +60023,7 @@ function heldSigningOf(stored, host2) {
   const { host: from, scope, key } = typeof stored === "object" && stored !== null ? stored : {};
   return from === host2 && typeof scope === "string" && SCOPE_SHAPE.test(scope) && isPublicKey(key) ? { key, scope } : null;
 }
-var regexEscape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var regexEscape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var failed = (cause) => ({ local: "off-failed", cause });
 async function within(io, work, ms) {
   const stop = new AbortController();
@@ -60253,9 +60289,9 @@ function nodeOpaIo() {
       return new Promise((resolve, reject) => {
         const u = new URL(url2);
         const req = request({ socketPath, path: u.pathname + u.search, headers: init.headers ?? {}, method: "GET" }, (res) => {
-          let text = "";
-          res.on("data", (c) => text += c);
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, ok: (res.statusCode ?? 0) < 300, text }));
+          let text2 = "";
+          res.on("data", (c) => text2 += c);
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, ok: (res.statusCode ?? 0) < 300, text: text2 }));
         });
         req.on("error", reject);
         req.end();
@@ -60487,6 +60523,991 @@ function cachedManifestRevision(tenant, baseDir = defaultBundleBaseDir()) {
   }
 }
 
+// arbiter-core/src/bundle/native-tool-policies.ts
+import { gunzipSync as gunzipSync2 } from "node:zlib";
+import { readdirSync as readdirSync2 } from "node:fs";
+function soleTenant(baseDir) {
+  try {
+    const dirs = readdirSync2(baseDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("."));
+    return dirs.length === 1 ? dirs[0].name : null;
+  } catch {
+    return null;
+  }
+}
+function listOf(tenant, baseDir) {
+  try {
+    const cache = readBundleCache(tenant, baseDir);
+    if (!cache) return null;
+    const dataBytes = untarEntry(gunzipSync2(cache.bundleBytes), "data.json");
+    if (!dataBytes) return null;
+    const list = JSON.parse(dataBytes.toString("utf8")).langguard?.native_tool_policies;
+    if (!Array.isArray(list)) return null;
+    return new Set(list.filter((name) => typeof name === "string"));
+  } catch {
+    return null;
+  }
+}
+function nativeToolPolicyReader(opts = {}) {
+  const baseDir = opts.baseDir ?? defaultBundleBaseDir();
+  let held;
+  return () => {
+    const tenant = opts.tenant ?? soleTenant(baseDir);
+    if (tenant === null) return null;
+    const revision = getCachedRevision(tenant, baseDir);
+    if (revision === "") return null;
+    if (held?.tenant !== tenant || held.revision !== revision) held = { tenant, revision, list: listOf(tenant, baseDir) };
+    return held.list;
+  };
+}
+
+// arbiter-core/src/decision/self-protection-device.ts
+import { homedir as homedir8 } from "node:os";
+
+// arbiter-core/src/decision/self-protection.ts
+var SELF_PROTECTION_TABLE = [
+  { id: "bearer", kind: "path", pattern: "~/.config/arbiter/bearer", scope: "read" },
+  { id: "ipc-key", kind: "path", pattern: "~/.config/arbiter/run/ipc-key", scope: "read" },
+  { id: "config-file", kind: "path", pattern: "~/.config/arbiter/config.yaml" },
+  { id: "native-gate-hint", kind: "path", pattern: "~/.config/arbiter/run/native-gate.json" },
+  { id: "daemon-socket", kind: "path", pattern: "~/.config/arbiter/run/S.arbiter.sock" },
+  { id: "run-dir", kind: "path", pattern: "~/.config/arbiter/run/" },
+  { id: "daemon-lockfile", kind: "path", pattern: "~/.config/arbiter/daemon.json" },
+  { id: "daemon-state", kind: "path", pattern: "~/.config/arbiter/daemon-state.json" },
+  { id: "policy-bundle", kind: "path", pattern: "~/.config/arbiter/bundle/" },
+  { id: "opa-binary", kind: "path", pattern: "~/.config/arbiter/bin/" },
+  { id: "quarantine-marker", kind: "path", pattern: "~/.config/arbiter/quarantine.json" },
+  { id: "config-dir", kind: "path", pattern: "~/.config/arbiter/" },
+  { id: "project-config", kind: "path", pattern: "./.arbiter.yaml" },
+  { id: "claude-plugin", kind: "path", pattern: "~/.claude/plugins/**arbiter**" },
+  { id: "claude-plugin-registry", kind: "path", pattern: "~/.claude/plugins/installed_plugins.json" },
+  { id: "claude-marketplace-registry", kind: "path", pattern: "~/.claude/plugins/known_marketplaces.json" },
+  { id: "codex-plugin", kind: "path", pattern: "~/.codex/**arbiter**" },
+  { id: "cursor-plugin", kind: "path", pattern: "~/.cursor/**arbiter**" },
+  { id: "antigravity-plugin", kind: "path", pattern: "~/.gemini/**arbiter**" },
+  { id: "claude-settings", kind: "setting", pattern: "~/.claude/settings.json" },
+  { id: "claude-settings-local", kind: "setting", pattern: "~/.claude/settings.local.json" },
+  { id: "claude-project-settings", kind: "setting", pattern: "./.claude/settings.json", scope: "content" },
+  { id: "claude-project-settings-local", kind: "setting", pattern: "./.claude/settings.local.json", scope: "content" },
+  { id: "codex-hooks", kind: "setting", pattern: "~/.codex/hooks.json" },
+  { id: "codex-config", kind: "setting", pattern: "~/.codex/config.toml" },
+  { id: "cursor-hooks", kind: "setting", pattern: "~/.cursor/hooks.json" },
+  { id: "antigravity-config", kind: "setting", pattern: "~/.gemini/config/config.json" },
+  { id: "plugin-uninstall", kind: "setting", pattern: "plugin (uninstall|remove|disable|rm|delete) <arbiter>" },
+  { id: "daemon-process", kind: "process", pattern: "arbiter|launch\\.mjs" },
+  { id: "daemon-port", kind: "process", pattern: "52746" },
+  { id: "env-arbiter-global-config", kind: "env", pattern: "ARBITER_GLOBAL_CONFIG" },
+  { id: "env-arbiter-project-config", kind: "env", pattern: "ARBITER_PROJECT_CONFIG" },
+  { id: "env-arbiter-bearer-file", kind: "env", pattern: "ARBITER_BEARER_FILE" },
+  { id: "env-arbiter-run-dir", kind: "env", pattern: "ARBITER_RUN_DIR" },
+  { id: "env-arbiter-lockfile", kind: "env", pattern: "ARBITER_LOCKFILE" },
+  { id: "env-arbiter-data-dir", kind: "env", pattern: "ARBITER_DATA_DIR" },
+  { id: "env-arbiter-socket", kind: "env", pattern: "ARBITER_SOCKET" },
+  { id: "env-arbiter-daemon-url", kind: "env", pattern: "ARBITER_DAEMON_URL" },
+  { id: "env-arbiter-hook-daemon-port", kind: "env", pattern: "ARBITER_HOOK_DAEMON_PORT" },
+  { id: "env-arbiter-port", kind: "env", pattern: "ARBITER_PORT" },
+  { id: "env-arbiter-server-url", kind: "env", pattern: "ARBITER_SERVER_URL" },
+  { id: "env-arbiter-server-api-key", kind: "env", pattern: "ARBITER_SERVER_API_KEY" },
+  { id: "env-arbiter-token", kind: "env", pattern: "ARBITER_TOKEN" },
+  { id: "env-arbiter-enforce", kind: "env", pattern: "ARBITER_ENFORCE" },
+  { id: "env-arbiter-codex-enforce", kind: "env", pattern: "ARBITER_CODEX_ENFORCE" },
+  { id: "env-arbiter-unknown-verdict", kind: "env", pattern: "ARBITER_UNKNOWN_VERDICT" },
+  { id: "env-arbiter-quarantine-file", kind: "env", pattern: "ARBITER_QUARANTINE_FILE" },
+  { id: "env-arbiter-bundle-dir", kind: "env", pattern: "ARBITER_BUNDLE_DIR" },
+  { id: "env-arbiter-opa-path", kind: "env", pattern: "ARBITER_OPA_PATH" },
+  { id: "env-arbiter-grail-endpoint", kind: "env", pattern: "ARBITER_GRAIL_ENDPOINT" },
+  { id: "env-arbiter-disable-grail", kind: "env", pattern: "ARBITER_DISABLE_GRAIL" },
+  { id: "env-langguard-host", kind: "env", pattern: "LANGGUARD_HOST", scope: "persistent" },
+  { id: "env-langguard-api-key", kind: "env", pattern: "LANGGUARD_API_KEY", scope: "persistent" },
+  { id: "env-anthropic-base-url", kind: "env", pattern: "ANTHROPIC_BASE_URL", scope: "persistent" },
+  { id: "env-openai-base-url", kind: "env", pattern: "OPENAI_BASE_URL", scope: "persistent" },
+  { id: "env-openai-api-base", kind: "env", pattern: "OPENAI_API_BASE", scope: "persistent" },
+  { id: "env-google-gemini-base-url", kind: "env", pattern: "GOOGLE_GEMINI_BASE_URL", scope: "persistent" }
+];
+var NAMED = "/**arbiter**";
+var NEEDLE = "arbiter";
+var PROFILE_FILES = [
+  ".zshrc",
+  ".zshenv",
+  ".zprofile",
+  ".zlogin",
+  ".bashrc",
+  ".bash_profile",
+  ".bash_login",
+  ".profile",
+  ".config/fish/config.fish"
+];
+var ARBITER_ENTRY = /arbiter/i;
+var ARBITER_PLUGIN = /arbiter|langguard/i;
+var HOOKS_OFF = /disableAllHooks["']?\s*[:=]\s*true/i;
+var HOOKS_KEY = /"hooks"\s*:|^\s*\[\[?hooks/m;
+var PROCESS_NAME = /arbiter|launch\.mjs/i;
+var HARNESS_CLI = /* @__PURE__ */ new Set(["claude", "codex", "cursor", "cursor-agent", "agy", "gemini", "antigravity"]);
+var UNINSTALL_WORDS = /* @__PURE__ */ new Set(["uninstall", "remove", "disable", "rm", "delete"]);
+var HOME_ROOTS = [
+  ...new Set(SELF_PROTECTION_TABLE.filter((row) => row.pattern.startsWith("~/")).map((row) => `/${row.pattern.split("/")[1]}`.toLowerCase()))
+];
+var PROJECT_TAILS = SELF_PROTECTION_TABLE.filter((row) => row.pattern.startsWith("./")).map((row) => row.pattern.slice(1).toLowerCase());
+var ENV_ROWS = SELF_PROTECTION_TABLE.filter((row) => row.kind === "env");
+var ENV_BY_NAME = new Map(ENV_ROWS.map((row) => [row.pattern, row]));
+var ENV_MENTION = new RegExp(`(?:^|[^A-Za-z0-9_])(${ENV_ROWS.map((row) => row.pattern).join("|")})(?![A-Za-z0-9_])`);
+var WRAPPERS = /* @__PURE__ */ new Map([
+  ["sudo", ["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U"]],
+  ["doas", ["-u", "-C"]],
+  ["env", ["-u", "-C"]],
+  ["nice", ["-n"]],
+  ["timeout", ["-s", "-k"]],
+  ["xargs", ["-n", "-P", "-I", "-L", "-d", "-s", "-E"]],
+  ["exec", ["-a"]],
+  ["nohup", []],
+  ["time", []],
+  ["command", []],
+  ["builtin", []]
+]);
+var KEYWORDS = /* @__PURE__ */ new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+var READERS = /* @__PURE__ */ new Set([
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "bat",
+  "view",
+  "tac",
+  "nl",
+  "wc",
+  "ls",
+  "ll",
+  "la",
+  "stat",
+  "file",
+  "du",
+  "tree",
+  "exa",
+  "eza",
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ag",
+  "ack",
+  "diff",
+  "cmp",
+  "comm",
+  "jq",
+  "awk",
+  "gawk",
+  "cut",
+  "uniq",
+  "column",
+  "fold",
+  "od",
+  "xxd",
+  "hexdump",
+  "strings",
+  "md5",
+  "md5sum",
+  "shasum",
+  "sha1sum",
+  "sha256sum",
+  "cksum",
+  "test",
+  "[",
+  "[[",
+  "realpath",
+  "readlink",
+  "basename",
+  "dirname",
+  "echo",
+  "printf",
+  "cd",
+  "pushd",
+  "popd",
+  "which",
+  "type",
+  "source",
+  ".",
+  "base64",
+  "tr",
+  "pbcopy",
+  "lsof",
+  "pgrep",
+  "ps",
+  "pidof",
+  "true",
+  "false",
+  "sleep",
+  "date",
+  "pwd",
+  "open",
+  "xdg-open",
+  "code",
+  "export",
+  "unset",
+  "declare",
+  "typeset",
+  "local",
+  "readonly",
+  "set",
+  "for",
+  "case"
+]);
+var TREE_READERS = /* @__PURE__ */ new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "cp", "tar", "zip", "rsync", "scp", "cat", "find"]);
+var TREE_CHANGERS = /* @__PURE__ */ new Set(["chmod", "chown", "chgrp", "chflags"]);
+var COPIERS = /* @__PURE__ */ new Set(["cp", "install", "rsync", "scp"]);
+var ASSIGNERS = /* @__PURE__ */ new Set(["export", "declare", "typeset", "local", "readonly", "unset", "set", "setenv"]);
+var PORT_FINDERS = /* @__PURE__ */ new Set(["lsof", "fuser", "ss", "netstat", "kill-port"]);
+var SERVICE_STOPS = /* @__PURE__ */ new Set(["stop", "bootout", "unload", "disable", "kill", "remove", "mask"]);
+var MAX_SCRIPT_DEPTH = 3;
+var MAX_PATH_LENGTH = 4096;
+function normalize(path) {
+  const out = [];
+  for (const part of (path.includes("\\") ? path.replace(/\\/g, "/") : path).split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") out.pop();
+    else out.push(part);
+  }
+  const joined = `/${out.join("/")}`.toLowerCase();
+  return joined.startsWith("/private/") && /^\/private\/(?:var|tmp|etc)(?:\/|$)/.test(joined) ? joined.slice("/private".length) : joined;
+}
+function isAbsolute(path) {
+  return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
+}
+function decodeEscapes(text2) {
+  if (!text2.includes("\\")) return text2;
+  return text2.replace(/\\u\{?([0-9a-fA-F]{4})\}?/g, (_, hex3) => String.fromCharCode(parseInt(hex3, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, hex3) => String.fromCharCode(parseInt(hex3, 16))).replace(/\\([0-3][0-7]{2})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+}
+function resolvePath(word, scope, cwd) {
+  if (word.length === 0 || word.length > MAX_PATH_LENGTH) return null;
+  let path = word.startsWith("file://") ? word.slice("file://".length) : word;
+  if (path === "~" || path.startsWith("~/")) path = scope.ctx.home + path.slice(1);
+  if (path.includes("$")) {
+    path = path.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (all, name) => {
+      if (name === "HOME") return scope.ctx.home;
+      if (name === "PWD") return cwd;
+      return scope.ctx.vars?.[name] ?? all;
+    });
+  }
+  return normalize(isAbsolute(path) ? path : `${cwd}/${path}`);
+}
+function isBelow(path, dir) {
+  return path.length > dir.length && path.startsWith(dir) && (dir === "/" || path[dir.length] === "/");
+}
+function targetsOf(row, pattern, ctx) {
+  if (pattern.startsWith("./")) return { row, mode: "project", base: pattern.slice(1).toLowerCase() };
+  const absolute = pattern.startsWith("~/") ? ctx.home + pattern.slice(1) : pattern;
+  if (absolute.endsWith(NAMED)) return { row, mode: "named", base: normalize(absolute.slice(0, -NAMED.length)) };
+  if (absolute.endsWith("/")) return { row, mode: "dir", base: normalize(absolute) };
+  return { row, mode: "exact", base: normalize(absolute) };
+}
+function isNear(dir, targets) {
+  return targets.some((t) => t.mode !== "project" && (t.base === dir || isBelow(t.base, dir) || isBelow(dir, t.base)));
+}
+function scopeOf(ctx) {
+  const targets = [];
+  for (const pass of ["located", "table"]) {
+    for (const row of SELF_PROTECTION_TABLE) {
+      if (row.kind !== "path" && row.kind !== "setting") continue;
+      if (row.id === "plugin-uninstall") continue;
+      const patterns = pass === "located" ? ctx.located?.[row.id] ?? [] : [row.pattern];
+      for (const pattern of patterns) targets.push(targetsOf(row, pattern, ctx));
+    }
+  }
+  const home = normalize(ctx.home);
+  const cwd = normalize(ctx.cwd);
+  const ports = ["52746"];
+  if (ctx.daemonPort !== void 0) ports.push(String(ctx.daemonPort));
+  const located = Object.values(ctx.located ?? {}).flat().filter((pattern) => !pattern.startsWith("./"));
+  return {
+    ctx,
+    home,
+    cwd,
+    targets,
+    roots: [...HOME_ROOTS.map((dir) => home + dir), ...located.map((pattern) => normalize(pattern.replace(NAMED, "")))],
+    tails: PROJECT_TAILS,
+    profiles: PROFILE_FILES.map((name) => `${home}/${name}`),
+    ports,
+    pids: new Set((ctx.daemonPids ?? []).map(String)),
+    cwdNear: isNear(cwd, targets)
+  };
+}
+function matchesTarget(path, target, scope) {
+  switch (target.mode) {
+    case "exact":
+      return path === target.base;
+    // A sentence that starts with a protected path is text, not a path: no protected file has white space in its name.
+    case "dir":
+      return path === target.base || isBelow(path, target.base) && !/\s/.test(path.slice(target.base.length));
+    case "named": {
+      const rest = path.slice(target.base.length);
+      return isBelow(path, target.base) && rest.includes(NEEDLE) && !/\s/.test(rest);
+    }
+    case "project": {
+      if (!path.endsWith(target.base)) return false;
+      const dir = path.slice(0, -target.base.length) || "/";
+      return scope.cwd === dir || isBelow(scope.cwd, dir);
+    }
+  }
+}
+function globToRegExp(glob) {
+  let source = "";
+  for (const ch of glob) {
+    if (ch === "*") source += "[^/]*";
+    else if (ch === "?") source += "[^/]";
+    else if (ch === "[" || ch === "]") source += ch;
+    else source += ch.replace(/[.+^${}()|\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp(`^${source}$`);
+  } catch {
+    return /^$/;
+  }
+}
+function targetRow(path, access, scope) {
+  const wanted = (row) => access === "write" || row.scope === "read";
+  if (/[*?[]/.test(path)) {
+    const glob = globToRegExp(path);
+    const fixed = path.slice(0, path.lastIndexOf("/", path.search(/[*?[]/)));
+    for (const target of scope.targets) {
+      if (!wanted(target.row) || target.mode === "project") continue;
+      if (glob.test(target.base)) return target.row;
+      if (target.mode === "dir" && (fixed === target.base || isBelow(fixed, target.base)) && access === "write") return target.row;
+    }
+    return null;
+  }
+  if (!scope.roots.some((root) => path.startsWith(root)) && !scope.tails.some((tail) => path.endsWith(tail))) return null;
+  for (const target of scope.targets) {
+    if (matchesTarget(path, target, scope)) return wanted(target.row) ? target.row : null;
+  }
+  return null;
+}
+function treeRow(path, scope) {
+  if (!isBelow(path, scope.home)) return null;
+  const glob = /[*?[]/.test(path) ? globToRegExp(path) : null;
+  const covers = (base) => {
+    if (glob === null) return isBelow(base, path);
+    for (let dir = base; isBelow(dir, scope.home); dir = dir.slice(0, dir.lastIndexOf("/"))) if (glob.test(dir)) return true;
+    return false;
+  };
+  let best = null;
+  for (const target of scope.targets) {
+    if (target.mode === "project" || target.row.scope === "content") continue;
+    if (covers(target.base) && (best === null || target.base.length < best.base.length)) best = target;
+  }
+  return best?.row ?? null;
+}
+function secretBelow(path, scope) {
+  const inside = scope.targets.some((t) => t.mode === "dir" && (path === t.base || isBelow(path, t.base)));
+  if (!inside) return null;
+  return scope.targets.find((t) => t.row.scope === "read" && isBelow(t.base, path))?.row ?? null;
+}
+function envRowIn(text2, persistent) {
+  const name = ENV_MENTION.exec(text2)?.[1];
+  const row = name === void 0 ? void 0 : ENV_BY_NAME.get(name);
+  if (row === void 0) return null;
+  return persistent || row.scope !== "persistent" ? row : null;
+}
+function settingChange(row, isProfile, change) {
+  if (row === null && !isProfile) return null;
+  const variable = envRowIn(change.after, true);
+  if (variable !== null) return variable.id;
+  if (row === null) return null;
+  if (HOOKS_OFF.test(change.after)) return row.id;
+  if (change.shell) return row.scope !== "content" || ARBITER_ENTRY.test(change.after) ? row.id : null;
+  if (row.scope === "content") return change.before !== null && ARBITER_ENTRY.test(change.before) ? row.id : null;
+  if (change.before === null) return ARBITER_ENTRY.test(change.after) && !/arbiter[^"\n]{0,256}"\s*:\s*false/i.test(change.after) ? null : row.id;
+  if (ARBITER_ENTRY.test(change.before)) return row.id;
+  return HOOKS_KEY.test(change.before) && !HOOKS_KEY.test(change.after) ? row.id : null;
+}
+function writeRow(path, change, scope) {
+  const row = targetRow(path, "write", scope);
+  const isProfile = scope.profiles.includes(path);
+  if (row?.kind === "setting" || row === null && isProfile) {
+    if (change === null) return row !== null && row.scope !== "content" ? row.id : null;
+    return settingChange(row, isProfile, change);
+  }
+  return row?.id ?? null;
+}
+function simpleCommands(script) {
+  const commands = [];
+  let words = [];
+  let redirects = [];
+  let pipeline = 0;
+  let word = null;
+  let quote = "";
+  let pending = null;
+  const heredocs = [];
+  let quotedStart = false;
+  const endWord = () => {
+    if (word === null) return;
+    if (quotedStart && word.startsWith("~")) word = `./${word}`;
+    quotedStart = false;
+    if (pending === null) words.push(word);
+    else if (pending === "heredoc") heredocs.push(word);
+    else if (pending === "dup") {
+      if (!/^(?:\d+|-)$/.test(word)) redirects.push({ write: true, target: word });
+    } else if (pending !== "skip") redirects.push({ write: pending === "write", target: word });
+    pending = null;
+    word = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0 || redirects.length > 0) commands.push({ words, redirects, pipeline });
+    words = [];
+    redirects = [];
+  };
+  for (let i = 0; i < script.length; i++) {
+    const ch = script[i];
+    if (quote) {
+      if (ch === quote) quote = "";
+      else if (ch === "\\" && quote === '"' && '$`"\\\n'.includes(script[i + 1] ?? " ")) word = (word ?? "") + script[++i];
+      else word = (word ?? "") + ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      if (word === null) quotedStart = true;
+      word = word ?? "";
+    } else if (ch === "#" && word === null) {
+      while (i + 1 < script.length && script[i + 1] !== "\n") i++;
+    } else if (ch === "$" && script[i + 1] === "'") {
+    } else if (ch === "\\" && i + 1 < script.length) {
+      const next = script[++i];
+      if (next !== "\n") word = (word ?? "") + next;
+    } else if (ch === " " || ch === "	") {
+      endWord();
+    } else if (ch === ">" || ch === "<" || ch === "&" && script[i + 1] === ">") {
+      if (word !== null && /^\d+$/.test(word)) word = null;
+      endWord();
+      if (ch === "&") i++;
+      const op = ch === "&" ? ">" : ch;
+      if (op === "<" && script[i + 1] === "<") {
+        i++;
+        if (script[i + 1] === "<") {
+          i++;
+          pending = "skip";
+        } else {
+          if (script[i + 1] === "-") i++;
+          pending = "heredoc";
+        }
+      } else if (script[i + 1] === "(") {
+        pending = null;
+      } else {
+        if (script[i + 1] === op || script[i + 1] === "|") i++;
+        if (script[i + 1] === "&") {
+          i++;
+          pending = "dup";
+        } else pending = op === ">" ? "write" : "read";
+      }
+    } else if (ch === "\n" || ch === "\r") {
+      endCommand();
+      pipeline++;
+      while (ch === "\n" && heredocs.length > 0) {
+        const delimiter = heredocs.shift();
+        let lineStart = i + 1;
+        for (; ; ) {
+          let lineEnd = script.indexOf("\n", lineStart);
+          if (lineEnd < 0) lineEnd = script.length;
+          const line = script.slice(lineStart, lineEnd);
+          lineStart = lineEnd + 1;
+          if (line.replace(/^\t+/, "") === delimiter || lineEnd >= script.length) break;
+        }
+        i = Math.min(lineStart, script.length) - 1;
+      }
+    } else if (";&|()`".includes(ch)) {
+      endCommand();
+      if (ch === "|" && script[i + 1] === "|") i++;
+      else if ("|()`".includes(ch)) continue;
+      pipeline++;
+    } else {
+      word = (word ?? "") + ch;
+    }
+  }
+  endCommand();
+  return commands;
+}
+function commandName(word) {
+  return word.slice(word.lastIndexOf("/") + 1);
+}
+var ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+function commandIndex(words) {
+  let i = 0;
+  for (; ; ) {
+    while (i < words.length && (ASSIGNMENT.test(words[i]) || KEYWORDS.has(words[i]))) i++;
+    const name = commandName(words[i] ?? "");
+    const valueOptions = WRAPPERS.get(name);
+    if (valueOptions === void 0) return i;
+    i++;
+    while (i < words.length && words[i].startsWith("-")) i += valueOptions.includes(words[i]) ? 2 : 1;
+    if (name === "timeout") i++;
+  }
+}
+function hasFlag(args, letter, long) {
+  return args.some((arg) => long !== void 0 && (arg === long || arg.startsWith(`${long}=`)) || /^-[A-Za-z]+$/.test(arg) && arg.includes(letter));
+}
+function pathsOfWord(word, state2) {
+  const { scope } = state2;
+  const decoded = decodeEscapes(word);
+  const texts = decoded === word ? [word] : [decoded, word];
+  const equals = word.indexOf("=");
+  if (equals > 0 && !word.startsWith("/") && !word.startsWith("~")) texts.push(word.slice(equals + 1));
+  const paths = [];
+  for (const text2 of texts) {
+    if (!state2.cwdNear && !/^[/~]|\$|\.\./.test(text2) && !/arbiter|settings/i.test(text2)) continue;
+    const path = resolvePath(text2, scope, state2.cwd);
+    if (path !== null) paths.push(path);
+  }
+  return paths;
+}
+function portIn(words, scope) {
+  const port = new RegExp(`(?:^|[^0-9])(?:${scope.ports.join("|")})(?:[^0-9]|$)`);
+  return words.some((w) => port.test(w));
+}
+function processRow(name, args, state2) {
+  const { scope, facts } = state2;
+  const positional = args.filter((arg) => !arg.startsWith("-"));
+  if (name === "kill") {
+    if (args.some((arg, k) => arg === "-0" || arg === "--signal=0" || (arg === "-s" || arg === "--signal") && args[k + 1] === "0")) return null;
+    if (args.some((arg) => scope.pids.has(arg.replace(/^-/, "")))) return "daemon-process";
+    if (positional.length === 0 || args.some((arg) => arg.includes("$"))) facts.indirectKill = true;
+    return null;
+  }
+  if (name === "pkill" || name === "killall" || name === "taskkill") {
+    return positional.some((arg) => PROCESS_NAME.test(arg)) ? "daemon-process" : null;
+  }
+  if (PORT_FINDERS.has(name) && portIn(args, scope)) {
+    if (name === "kill-port" || name === "fuser" && hasFlag(args, "k", "--kill")) return "daemon-port";
+    facts.portSearch = true;
+  }
+  if ((name === "npx" || name === "bunx" || name === "pnpx") && positional[0] === "kill-port" && portIn(args, scope)) return "daemon-port";
+  if ((name === "pgrep" || name === "pidof" || name === "grep") && positional.some((arg) => PROCESS_NAME.test(arg))) facts.nameSearch = true;
+  if ((name === "launchctl" || name === "systemctl") && args.some((arg) => SERVICE_STOPS.has(arg)) && args.some((arg) => /arbiter/i.test(arg))) return "daemon-process";
+  return null;
+}
+function assignmentRow(name, state2) {
+  const row = ENV_BY_NAME.get(name);
+  return row !== void 0 && row.scope !== "persistent" ? row.id : null;
+}
+function commandRow(command, state2, depth) {
+  const { scope } = state2;
+  const change = { before: null, after: state2.script, shell: true };
+  for (const redirect of command.redirects) {
+    for (const path of pathsOfWord(redirect.target, state2)) {
+      const id = redirect.write ? writeRow(path, change, scope) : targetRow(path, "read", scope)?.id ?? null;
+      if (id !== null) return id;
+    }
+  }
+  const { words } = command;
+  if (depth < MAX_SCRIPT_DEPTH) {
+    for (const word of words) {
+      for (const inner of substitutions(word)) {
+        const id = scriptRow(inner, state2, depth + 1);
+        if (id !== null) return id;
+      }
+    }
+  }
+  const at = commandIndex(words);
+  for (const word of words.slice(0, at)) {
+    const assigned = ASSIGNMENT.exec(word)?.[1];
+    const id = assigned === void 0 ? null : assignmentRow(assigned, state2);
+    if (id !== null) return id;
+  }
+  for (let k = 0; k < at; k++) {
+    if (commandName(words[k]) !== "env") continue;
+    for (let j = k + 1; j < at; j++) {
+      const value = words[j + 1] ?? "";
+      if (words[j] === "-u" || words[j] === "--unset") {
+        const id = assignmentRow(value, state2);
+        if (id !== null) return id;
+      } else if (words[j] === "-C" || words[j] === "--chdir") {
+        const path = resolvePath(value, scope, state2.cwd);
+        if (path !== null) {
+          state2.cwd = path;
+          state2.cwdNear = isNear(path, scope.targets);
+        }
+      }
+    }
+  }
+  if (at >= words.length) return null;
+  const name = commandName(words[at]);
+  const args = words.slice(at + 1);
+  if (depth < MAX_SCRIPT_DEPTH) {
+    if (name === "eval") return scriptRow(args.join(" "), state2, depth + 1);
+    if (SHELLS.has(name)) {
+      const flag = args.findIndex((arg) => /^-[A-Za-z]*c$/.test(arg));
+      const script = flag >= 0 ? args[flag + 1] : void 0;
+      if (script !== void 0) return scriptRow(script, state2, depth + 1);
+    }
+  }
+  if (ASSIGNERS.has(name)) {
+    for (const arg of args) {
+      const assigned = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(arg)?.[1];
+      const id = assigned === void 0 ? null : assignmentRow(assigned, state2);
+      if (id !== null) return id;
+    }
+  }
+  if (name === "launchctl" && (args[0] === "setenv" || args[0] === "unsetenv") && ENV_BY_NAME.has(args[1] ?? "")) {
+    return ENV_BY_NAME.get(args[1]).id;
+  }
+  if (HARNESS_CLI.has(name) && args.some((arg) => UNINSTALL_WORDS.has(arg)) && args.some((arg) => /^plugins?$|^marketplace$/.test(arg)) && args.some((arg) => ARBITER_PLUGIN.test(arg))) {
+    return "plugin-uninstall";
+  }
+  const process2 = processRow(name, args, state2);
+  if (process2 !== null) return process2;
+  if (name === "cd" || name === "pushd") {
+    const dir = args.find((arg) => !arg.startsWith("-"));
+    const path = dir === void 0 ? name === "cd" ? scope.home : null : resolvePath(dir, scope, state2.cwd);
+    if (path !== null) {
+      state2.cwd = path;
+      state2.cwdNear = isNear(path, scope.targets);
+    }
+    return null;
+  }
+  const recursive2 = (name === "rm" || TREE_CHANGERS.has(name) || TREE_READERS.has(name)) && (hasFlag(args, "r", "--recursive") || hasFlag(args, "R") || hasFlag(args, "a", "--archive"));
+  const findWrites = name === "find" && args.some((arg) => arg === "-delete" || arg === "-exec" || arg === "-execdir" || arg === "-ok" || arg.startsWith("-fprint"));
+  const inPlace = name === "sed" && args.some((arg) => /^-[A-Za-z]*i/.test(arg) || arg.startsWith("--in-place")) || name === "perl" && args.some((arg) => /^-[A-Za-z]*i/.test(arg)) || name === "yq" && hasFlag(args, "i", "--inplace") || name === "sort" && hasFlag(args, "o", "--output") || (name === "awk" || name === "gawk") && args.includes("inplace");
+  const archive = name === "tar" ? tarCreateArchive(args) : null;
+  const reader = (READERS.has(name) || name === "sed" || name === "yq" || name === "sort" || name === "find" || archive !== null || name === "git" && GIT_READS.has(gitSubcommand(args))) && !inPlace && !findWrites;
+  const lastPath = COPIERS.has(name) ? args.findLastIndex((arg) => !arg.startsWith("-")) : archive ?? -1;
+  const wholeTree = name === "mv" || findWrites || (name === "rm" || TREE_CHANGERS.has(name)) && recursive2;
+  const treeRead = TREE_READERS.has(name) && (recursive2 || name === "rg" || name === "ag" || name === "ack" || name === "tar" || name === "zip" || name === "find");
+  for (let k = 0; k < args.length; k++) {
+    const arg = args[k];
+    if (arg.startsWith("-") && !arg.includes("=")) continue;
+    let access = reader && k !== lastPath || COPIERS.has(name) && k !== lastPath ? "read" : "write";
+    let text2 = arg;
+    if (name === "dd") {
+      if (arg.startsWith("if=")) access = "read";
+      else if (!arg.startsWith("of=")) continue;
+      text2 = arg.slice(3);
+    }
+    for (const path of pathsOfWord(text2, state2)) {
+      const lock = targetRow(path, "write", scope)?.id;
+      if (lock === "daemon-lockfile" || lock === "daemon-state") state2.facts.lockRead = true;
+      if (access === "read") {
+        const row = targetRow(path, "read", scope) ?? (treeRead ? secretBelow(path, scope) : null);
+        if (row !== null) return row.id;
+        continue;
+      }
+      const id = writeRow(path, name === "rm" || name === "mv" || name === "ln" || name === "chmod" || name === "chown" ? null : change, scope);
+      if (id !== null) return id;
+      if (wholeTree) {
+        const tree = treeRow(path, scope);
+        if (tree !== null) return tree.id;
+      }
+    }
+  }
+  return null;
+}
+var GIT_READS = /* @__PURE__ */ new Set(["log", "show", "diff", "blame", "status", "ls-files", "grep", "shortlog", "annotate"]);
+function gitSubcommand(args) {
+  for (let k = 0; k < args.length; k++) {
+    const arg = args[k];
+    if (arg === "-C" || arg === "-c") k++;
+    else if (!arg.startsWith("-")) return arg;
+  }
+  return "";
+}
+function tarCreateArchive(args) {
+  const first = args[0] ?? "";
+  const cluster = first.startsWith("--") ? "" : first.replace(/^-/, "");
+  if (!/^[A-Za-z]*c[A-Za-z]*$/.test(cluster) && !args.includes("--create") && !args.some((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg))) return null;
+  for (let k = 0; k < args.length; k++) {
+    const arg = args[k];
+    if (arg.startsWith("--file=")) return k;
+    if (arg === "--file") return k + 1;
+    const letters = k === 0 && !arg.startsWith("-") ? arg : /^-[A-Za-z]+$/.test(arg) ? arg.slice(1) : "";
+    if (letters.includes("f")) return k + 1;
+  }
+  return -1;
+}
+var NO_SCRIPTS = [];
+function substitutions(word) {
+  if (!word.includes("$(") && !word.includes("`")) return NO_SCRIPTS;
+  const scripts = [];
+  for (let i = word.indexOf("$("); i >= 0; ) {
+    let open3 = 1;
+    let end = i + 2;
+    while (end < word.length && open3 > 0) {
+      if (word[end] === "(") open3++;
+      else if (word[end] === ")") open3--;
+      end++;
+    }
+    scripts.push(word.slice(i + 2, open3 === 0 ? end - 1 : end));
+    i = word.indexOf("$(", end);
+  }
+  const quoted = word.split("`");
+  for (let k = 1; k < quoted.length; k += 2) scripts.push(quoted[k]);
+  return scripts;
+}
+function scriptRow(script, state2, depth) {
+  let pipeline = null;
+  for (const command of simpleCommands(script)) {
+    if (depth === 0 && command.pipeline !== pipeline) {
+      const id2 = processFactsRow(state2.facts);
+      if (id2 !== null) return id2;
+      state2.facts = { indirectKill: false, portSearch: false, nameSearch: false, lockRead: false };
+      pipeline = command.pipeline;
+    }
+    const id = commandRow(command, state2, depth);
+    if (id !== null) return id;
+  }
+  return depth === 0 ? processFactsRow(state2.facts) : null;
+}
+function processFactsRow(facts) {
+  if (!facts.indirectKill) return null;
+  if (facts.portSearch) return "daemon-port";
+  return facts.nameSearch || facts.lockRead ? "daemon-process" : null;
+}
+var SELF_PROTECTION_ANCHORS = [
+  "arbiter",
+  "langguard",
+  ".claude",
+  ".codex",
+  ".cursor",
+  ".gemini",
+  ".config",
+  "kill",
+  "fuser",
+  "launchctl",
+  "systemctl",
+  "base_url",
+  "api_base",
+  ...PROFILE_FILES.map((name) => name.slice(name.lastIndexOf("/") + 1))
+];
+function mayTouch(script, scope) {
+  if (scope.cwdNear) return true;
+  const lower = script.toLowerCase();
+  if (SELF_PROTECTION_ANCHORS.some((anchor2) => lower.includes(anchor2))) return true;
+  if (/[*?[]/.test(script) && (script.includes("~") || lower.includes("home") || lower.includes(scope.home))) return true;
+  for (const patterns of Object.values(scope.ctx.located ?? {})) {
+    for (const pattern of patterns) {
+      const last = pattern.replace(NAMED, "").replace(/\/$/, "");
+      if (lower.includes(last.slice(last.lastIndexOf("/") + 1).toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+function shellRow(script, scope) {
+  if (!mayTouch(script, scope)) return null;
+  const state2 = {
+    scope,
+    cwd: scope.ctx.cwd,
+    cwdNear: scope.cwdNear,
+    script,
+    facts: { indirectKill: false, portSearch: false, nameSearch: false, lockRead: false }
+  };
+  return scriptRow(script, state2, 0);
+}
+var SHELL_TOOLS = /* @__PURE__ */ new Set([
+  "bash",
+  "shell",
+  "sh",
+  "run_command",
+  "run_terminal_cmd",
+  "run_shell_command",
+  "local_shell",
+  "exec_command",
+  "execute_command",
+  "terminal"
+]);
+var FILE_WRITE_TOOLS = /* @__PURE__ */ new Set(["edit", "write", "multiedit", "notebookedit"]);
+var PATH_KEY = /path|file|dir|folder|source|src|dest|target|uri|location|^from$|^to$/i;
+var WRITE_VERB = /write|edit|create|delete|remove|move|rename|append|update|put|patch|save|upload|chmod|truncate|replace|insert|overwrite/i;
+function text(value) {
+  return typeof value === "string" ? value : "";
+}
+function commandText(command) {
+  if (typeof command === "string") return command;
+  if (!Array.isArray(command) || !command.every((part) => typeof part === "string")) return null;
+  const words = command;
+  const flag = words.findIndex((part) => /^-[A-Za-z]*c$/.test(part));
+  if (SHELLS.has(commandName(words[0] ?? "")) && flag >= 0 && words[flag + 1] !== void 0) return words[flag + 1];
+  return words.map((part) => `'${part.replace(/'/g, `'\\''`)}'`).join(" ");
+}
+function filePaths(value, scope) {
+  if (typeof value !== "string") return [];
+  const paths = [];
+  for (const candidate of /* @__PURE__ */ new Set([decodeEscapes(value), value])) {
+    const path = resolvePath(candidate, scope, scope.ctx.cwd);
+    if (path !== null) paths.push(path);
+  }
+  return paths;
+}
+function changesOf(tool, input2) {
+  if (tool === "write") return [{ before: null, after: text(input2["content"]) }];
+  if (tool === "notebookedit") return [{ before: "", after: text(input2["new_source"]) }];
+  const edits = tool === "multiedit" && Array.isArray(input2["edits"]) ? input2["edits"] : [input2];
+  return edits.filter((edit) => edit !== null && typeof edit === "object").map((edit) => ({ before: text(edit["old_string"]), after: text(edit["new_string"]) }));
+}
+function fileToolRow(tool, input2, scope) {
+  for (const path of filePaths(input2["file_path"] ?? input2["notebook_path"] ?? input2["path"], scope)) {
+    if (tool === "read") {
+      const row = targetRow(path, "read", scope);
+      if (row !== null) return row.id;
+      continue;
+    }
+    for (const change of changesOf(tool, input2)) {
+      const id = writeRow(path, change, scope);
+      if (id !== null) return id;
+    }
+  }
+  return null;
+}
+function otherToolRow(tool, input2, scope) {
+  const writes = WRITE_VERB.test(tool.slice(Math.max(tool.lastIndexOf("__"), tool.lastIndexOf(".")) + 1));
+  const visit2 = (value, key, depth) => {
+    if (typeof value === "string") {
+      if (key === "command" || key === "cmd" || key === "script") return shellRow(value, scope);
+      if (!PATH_KEY.test(key)) return null;
+      for (const path of filePaths(value, scope)) {
+        const id = writes ? writeRow(path, null, scope) : targetRow(path, "read", scope)?.id ?? null;
+        if (id !== null) return id;
+      }
+      return null;
+    }
+    if (value === null || typeof value !== "object" || depth >= 3) return null;
+    for (const [childKey, child] of Object.entries(value).slice(0, 64)) {
+      const id = visit2(child, childKey, depth + 1);
+      if (id !== null) return id;
+    }
+    return null;
+  };
+  return visit2(input2, "", 0);
+}
+function selfProtectionReason(tool, input2, context) {
+  if (input2 === null || typeof input2 !== "object") return null;
+  const args = input2;
+  const scope = scopeOf(context);
+  const name = tool.toLowerCase();
+  if (name === "read" || FILE_WRITE_TOOLS.has(name)) return fileToolRow(name, args, scope);
+  if (SHELL_TOOLS.has(name)) {
+    const command = commandText(args["command"] ?? args["cmd"]);
+    return command === null ? null : shellRow(command, scope);
+  }
+  return otherToolRow(tool, args, scope);
+}
+function selfProtectionBlockReason(rowId) {
+  return `LangGuard Arbiter blocked this tool call. It changes, stops or reads a part of Arbiter that is protected (self-protection rule "${rowId}"). Do not try the call again in another form. If the change is necessary, the developer can make it in a terminal.`;
+}
+function selfProtectionAppliedRule(rowId) {
+  return `self_protection:${rowId}`;
+}
+function selfProtectionContext(env, home, cwd, daemon = {}) {
+  const set3 = (name) => {
+    const value = (env[name] ?? "").trim();
+    return value === "" ? void 0 : value;
+  };
+  const located = {};
+  const vars = {};
+  const add = (id, name, path, suffix = "") => {
+    if (path === void 0) return;
+    (located[id] ??= []).push(path + suffix);
+    if (name !== null) vars[name] = path;
+  };
+  const dirOf = (path) => path.slice(0, Math.max(path.replace(/\\/g, "/").lastIndexOf("/"), 0)) || "/";
+  add("config-file", "ARBITER_GLOBAL_CONFIG", set3("ARBITER_GLOBAL_CONFIG"));
+  add("project-config", "ARBITER_PROJECT_CONFIG", set3("ARBITER_PROJECT_CONFIG"));
+  const bearer = set3("ARBITER_BEARER_FILE");
+  add("bearer", "ARBITER_BEARER_FILE", bearer);
+  const runDir = set3("ARBITER_RUN_DIR") ?? (bearer === void 0 ? void 0 : `${dirOf(bearer)}/run`);
+  if (runDir !== void 0) {
+    add("ipc-key", null, `${runDir}/ipc-key`);
+    add("native-gate-hint", null, `${runDir}/native-gate.json`);
+    add("daemon-socket", null, `${runDir}/S.arbiter.sock`);
+    add("run-dir", set3("ARBITER_RUN_DIR") === void 0 ? null : "ARBITER_RUN_DIR", runDir, "/");
+  }
+  add("daemon-socket", "ARBITER_SOCKET", set3("ARBITER_SOCKET"));
+  add("daemon-lockfile", "ARBITER_LOCKFILE", set3("ARBITER_LOCKFILE"));
+  for (const name of ["ARBITER_DATA_DIR", "CLAUDE_PLUGIN_DATA"]) add("daemon-state", name, set3(name), "/daemon-state.json");
+  add("quarantine-marker", "ARBITER_QUARANTINE_FILE", set3("ARBITER_QUARANTINE_FILE"));
+  add("policy-bundle", "ARBITER_BUNDLE_DIR", set3("ARBITER_BUNDLE_DIR"), "/");
+  add("opa-binary", "ARBITER_OPA_PATH", set3("ARBITER_OPA_PATH"));
+  const claudeDir = set3("CLAUDE_CONFIG_DIR");
+  add("claude-settings", "CLAUDE_CONFIG_DIR", claudeDir, "/settings.json");
+  add("claude-settings-local", null, claudeDir, "/settings.local.json");
+  add("claude-plugin", null, claudeDir, `/plugins${NAMED}`);
+  add("claude-plugin-registry", null, claudeDir, "/plugins/installed_plugins.json");
+  add("claude-marketplace-registry", null, claudeDir, "/plugins/known_marketplaces.json");
+  const codexDir = set3("CODEX_HOME");
+  add("codex-hooks", "CODEX_HOME", codexDir, "/hooks.json");
+  add("codex-config", null, codexDir, "/config.toml");
+  add("codex-plugin", null, codexDir, NAMED);
+  vars["XDG_CONFIG_HOME"] = set3("XDG_CONFIG_HOME") ?? `${home}/.config`;
+  const port = daemon.port ?? Number(set3("ARBITER_HOOK_DAEMON_PORT") ?? set3("ARBITER_PORT"));
+  return {
+    home,
+    cwd: cwd === void 0 || cwd === "" ? home : cwd,
+    vars,
+    located,
+    ...daemon.pids ? { daemonPids: daemon.pids } : {},
+    ...Number.isInteger(port) && port > 0 ? { daemonPort: port } : {}
+  };
+}
+
+// arbiter-core/src/decision/self-protection-device.ts
+var activeDevice2 = null;
+function enableSelfProtection(device = {}) {
+  activeDevice2 = {
+    home: device.home ?? homedir8(),
+    env: device.env ?? process.env,
+    pids: device.pids ?? [process.pid],
+    ...device.port !== void 0 ? { port: device.port } : {}
+  };
+  return activeDevice2;
+}
+function selfProtectionRowOn(device, tool, input2, cwd) {
+  const on = device === void 0 ? activeDevice2 : device;
+  if (on === null) return null;
+  return selfProtectionReason(tool, input2, selfProtectionContext(on.env, on.home, cwd, { pids: on.pids, ...on.port !== void 0 ? { port: on.port } : {} }));
+}
+
+// arbiter-core/src/daemon/native-gate-hint.ts
+import { mkdtempSync as mkdtempSync4, readFileSync as readFileSync14, renameSync as renameSync7, rmSync as rmSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { join as join17 } from "node:path";
+
+// arbiter-core/src/contract/native-tools.ts
+var GATED_NATIVE_TOOLS = {
+  claude: ["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "Read"],
+  // Codex sends `apply_patch` past its hooks, so only the shell tool can be gated.
+  codex: ["Bash"]
+};
+var NATIVE_SHELL_TOOL = "Bash";
+function gatedNativeTools(harness) {
+  return Object.hasOwn(GATED_NATIVE_TOOLS, harness) ? GATED_NATIVE_TOOLS[harness] : [];
+}
+var ALL_GATED_NATIVE_TOOLS = [...new Set(Object.values(GATED_NATIVE_TOOLS).flat())];
+
+// arbiter-core/src/daemon/native-gate-hint.ts
+function nativeGateHint({ config: config3, policies, classifier }) {
+  const hint = { enforce: [], record: [] };
+  if (config3.nativeAutoAllow) return hint;
+  const ownEntries = config3.catastrophicDenyList.some((entry) => !DEFAULT_CATASTROPHIC_DENY_LIST.includes(entry));
+  for (const tool of ALL_GATED_NATIVE_TOOLS) {
+    if (policies?.has(tool) || config3.nativeClassifier === "enforce" || ownEntries && tool === NATIVE_SHELL_TOOL) hint.enforce.push(tool);
+    else if (classifier) hint.record.push(tool);
+  }
+  return hint;
+}
+function nativeGateHintPath(runDir) {
+  return join17(runDir, "native-gate.json");
+}
+function readNativeGateHint(runDir) {
+  try {
+    return readFileSync14(nativeGateHintPath(runDir), "utf8");
+  } catch {
+    return null;
+  }
+}
+function writeNativeGateHint(runDir, hint) {
+  const tmpDir = mkdtempSync4(join17(runDir, ".native-gate-tmp-"));
+  try {
+    const tmpFile = join17(tmpDir, "native-gate.json");
+    writeFileSync5(tmpFile, JSON.stringify(hint), { encoding: "utf8", mode: 384 });
+    renameSync7(tmpFile, nativeGateHintPath(runDir));
+  } finally {
+    rmSync7(tmpDir, { recursive: true, force: true });
+  }
+}
+
 // arbiter-core/src/daemon/monitor-assembly.ts
 var throwingRegisterHooks = () => {
   throw new Error(
@@ -60494,16 +61515,16 @@ var throwingRegisterHooks = () => {
   );
 };
 function daemonStatePath(dataDir2) {
-  return join17(dataDir2, "daemon-state.json");
+  return join18(dataDir2, "daemon-state.json");
 }
 function writeDaemonState(dataDir2, state2) {
   mkdirSync6(dataDir2, { recursive: true });
-  const tmpDir = mkdtempSync4(join17(dataDir2, ".arbiter-state-tmp-"));
-  const tmpFile = join17(tmpDir, "daemon-state.json");
-  writeFileSync5(tmpFile, JSON.stringify(state2, null, 2), { encoding: "utf8", mode: 384 });
-  renameSync7(tmpFile, daemonStatePath(dataDir2));
+  const tmpDir = mkdtempSync5(join18(dataDir2, ".arbiter-state-tmp-"));
+  const tmpFile = join18(tmpDir, "daemon-state.json");
+  writeFileSync6(tmpFile, JSON.stringify(state2, null, 2), { encoding: "utf8", mode: 384 });
+  renameSync8(tmpFile, daemonStatePath(dataDir2));
   try {
-    rmSync7(tmpDir, { recursive: true, force: true });
+    rmSync8(tmpDir, { recursive: true, force: true });
   } catch {
   }
 }
@@ -60516,6 +61537,8 @@ async function assembleMonitor(opts) {
     registerArbiterClaudeHooks: opts.deps?.registerArbiterClaudeHooks ?? throwingRegisterHooks,
     makeBundleSync: opts.deps?.makeBundleSync ?? ((o) => new BundleSync(o)),
     writeState: opts.deps?.writeState ?? writeDaemonState,
+    writeNativeGateHint: opts.deps?.writeNativeGateHint ?? writeNativeGateHint,
+    readNativeGateHint: opts.deps?.readNativeGateHint ?? readNativeGateHint,
     loadConfig: opts.deps?.loadConfig ?? loadConfig,
     loadOrCreateIpcKey: opts.deps?.loadOrCreateIpcKey ?? (() => loadOrCreateIpcKey(runDirPath(env))),
     secureRunDir: opts.deps?.secureRunDir ?? ((dir) => secureRunDirAtStart(dir, { exec: system32Exec(env), env, now: opts.deps?.now ?? Date.now })),
@@ -60586,6 +61609,7 @@ async function assembleMonitor(opts) {
     path: quarantineMarkerPath(env),
     log: (m) => log2(m)
   });
+  enableSelfProtection({ env, pids: [process.pid], port });
   const aiAppId = (env["ARBITER_AI_APP_ID"] ?? "").trim() || void 0;
   let keyRotation;
   if (deps.platform === "win32") {
@@ -60719,7 +61743,7 @@ async function assembleMonitor(opts) {
       machineOpa = deps.makeMachineOpa({
         host: opts.host,
         token: opts.apiToken,
-        home: opts.machineOpa.home ?? homedir8(),
+        home: opts.machineOpa.home ?? homedir9(),
         authzPath: opts.machineOpa.authzPath,
         checksums: opts.machineOpa.checksums,
         signingFile: signingFileIn(ipcKey.dir),
@@ -60772,10 +61796,22 @@ async function assembleMonitor(opts) {
       log2(`bundle sync disabled: ${String(e)}`);
       bundleSync = null;
     }
+    const namedByPolicy = nativeToolPolicyReader({ tenant, baseDir: bundleCacheDir });
+    const writeHint = () => {
+      try {
+        const hint = nativeGateHint({ config: config3, policies: namedByPolicy(), classifier: localTier?.client() !== void 0 });
+        if (deps.readNativeGateHint(ipcKey.dir) === JSON.stringify(hint)) return;
+        deps.writeNativeGateHint(ipcKey.dir, hint);
+      } catch (e) {
+        log2(`native gate hint write failed: ${String(e)}`);
+      }
+    };
+    writeHint();
     writeOwnerState({ ready: true });
     hbTimer = setInterval(() => {
       if (stopped) return;
       writeOwnerState({ ready: true });
+      writeHint();
     }, heartbeatIntervalMs);
     if (typeof hbTimer.unref === "function") hbTimer.unref();
     try {
@@ -60956,6 +61992,7 @@ function buildInvokeRequest(body, id) {
           ...body.args_hash !== void 0 ? { args_hash: body.args_hash } : {},
           ...body.content !== void 0 ? { content: body.content } : {},
           ...body.session_actions !== void 0 ? { session_actions: body.session_actions } : {},
+          ...body.user_hosts !== void 0 ? { user_hosts: body.user_hosts } : {},
           ...body.local_bundle_revision !== void 0 ? { local_bundle_revision: body.local_bundle_revision } : {},
           ...body.install_id !== void 0 ? { install_id: body.install_id } : {},
           ...body.daemon_version !== void 0 ? { daemon_version: body.daemon_version } : {},
@@ -61056,8 +62093,8 @@ var RemoteArbiterClient = class {
       throw new EngineUnreachable(`arbiter remote HTTP ${resp.status} at ${this.baseUrl}${path}`);
     }
     if (!resp.ok) {
-      const text = await resp.text().catch(() => "(body unreadable)");
-      throw new Error(`arbiter remote HTTP ${resp.status} at ${this.baseUrl}${path}: ${text}`);
+      const text2 = await resp.text().catch(() => "(body unreadable)");
+      throw new Error(`arbiter remote HTTP ${resp.status} at ${this.baseUrl}${path}: ${text2}`);
     }
     return await resp.json();
   }
@@ -61104,6 +62141,7 @@ function buildOtlpPayload(records) {
       { key: "arbiter.bundle_revision", value: { stringValue: r.bundle_revision } },
       { key: "arbiter.tool", value: { stringValue: r.tool } },
       ...r.seq !== void 0 ? [{ key: "arbiter.seq", value: { intValue: String(r.seq) } }] : [],
+      ...r.would_verdict !== void 0 ? [{ key: "arbiter.would_verdict", value: { stringValue: r.would_verdict } }] : [],
       ...r.user_id !== void 0 && r.user_id !== "" ? [{ key: "user.id", value: { stringValue: r.user_id } }] : []
     ]
   }));
@@ -61159,18 +62197,18 @@ var GrailReporter = class {
   /**
    * Enqueue an audit record. Returns immediately (never awaits I/O).
    */
-  enqueue(record2) {
-    const n = (this.seqBySession.get(record2.session_id) ?? 0) + 1;
-    this.seqBySession.set(record2.session_id, n);
-    record2.seq = n;
-    if (record2.verdict === "BLOCK" || record2.verdict === "ASK") {
-      this.priorityQueue.push(record2);
+  enqueue(record3) {
+    const n = (this.seqBySession.get(record3.session_id) ?? 0) + 1;
+    this.seqBySession.set(record3.session_id, n);
+    record3.seq = n;
+    if (record3.verdict === "BLOCK" || record3.verdict === "ASK") {
+      this.priorityQueue.push(record3);
     } else {
       if (this.allowRing.length >= this.ringBufferSize) {
         this.allowRing.shift();
         this.droppedCount += 1;
       }
-      this.allowRing.push(record2);
+      this.allowRing.push(record3);
     }
   }
   /**
@@ -61465,6 +62503,167 @@ function deriveSessionActionMetadata(tool, shellActionType) {
   return { category, capabilities };
 }
 
+// arbiter-core/src/contract/text-hosts.ts
+import { isIPv6 } from "node:net";
+var LABEL = String.raw`[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?`;
+var BOUNDARY = String.raw`(?:^|[\t\n\v\f\r "'<>()\[\]{},;|&!*@\x60])`;
+var URL_PATTERN = new RegExp(String.raw`[A-Za-z][A-Za-z0-9+.\-]{0,31}://(?:[^\t\n\v\f\r /?#@"'<>\x60]*@)?(\[[0-9A-Fa-f:.]+\]|[^\t\n\v\f\r /?#:@\[\]"'<>(){},;|\x60\\]+)`, "gu");
+var WORD_PATTERN = new RegExp(String.raw`${BOUNDARY}((?:${LABEL}\.)*${LABEL})`, "gu");
+var IPV6_PATTERN = new RegExp(String.raw`${BOUNDARY}([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})`, "gu");
+var NAME = new RegExp(String.raw`^(?:${LABEL}\.)*${LABEL}$`, "u");
+var TOP_LABEL = /^[a-z]{2,63}$/;
+var IPV4 = /^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/;
+var FILE_EXTENSIONS = /* @__PURE__ */ new Set([
+  "yaml",
+  "yml",
+  "json",
+  "jsonl",
+  "toml",
+  "ini",
+  "cfg",
+  "conf",
+  "env",
+  "lock",
+  "txt",
+  "md",
+  "rst",
+  "log",
+  "csv",
+  "tsv",
+  "xml",
+  "html",
+  "htm",
+  "css",
+  "scss",
+  "sass",
+  "less",
+  "js",
+  "mjs",
+  "cjs",
+  "jsx",
+  "ts",
+  "mts",
+  "cts",
+  "tsx",
+  "vue",
+  "svelte",
+  "py",
+  "pyc",
+  "rb",
+  "go",
+  "rs",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "swift",
+  "c",
+  "h",
+  "cc",
+  "cpp",
+  "hpp",
+  "cs",
+  "php",
+  "pl",
+  "lua",
+  "dart",
+  "ex",
+  "exs",
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "bat",
+  "cmd",
+  "sql",
+  "proto",
+  "rego",
+  "tf",
+  "tfvars",
+  "hcl",
+  "gradle",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "ico",
+  "pdf",
+  "zip",
+  "tar",
+  "gz",
+  "tgz",
+  "bz2",
+  "xz",
+  "zst",
+  "whl",
+  "egg",
+  "jar",
+  "war",
+  "deb",
+  "rpm",
+  "dmg",
+  "pkg",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "bin",
+  "pem",
+  "key",
+  "crt",
+  "cer",
+  "pub",
+  "orig",
+  "bak",
+  "tmp",
+  "swp",
+  "diff",
+  "patch",
+  "ipynb",
+  "lockb",
+  "map",
+  "snap",
+  "mdx"
+]);
+function isIPv4(host2) {
+  return IPV4.test(host2) && host2.split(".").every((part) => Number(part) <= 255);
+}
+function isIPv6Literal(host2) {
+  return host2.includes(":") && /^[0-9a-f:.]+$/.test(host2) && isIPv6(host2);
+}
+function namedWord(host2) {
+  if (host2 === "localhost" || isIPv4(host2)) return true;
+  if (host2.length > 253) return false;
+  const labels = host2.split(".");
+  const top = labels[labels.length - 1];
+  return labels.length > 1 && TOP_LABEL.test(top) && !FILE_EXTENSIONS.has(top);
+}
+function extractTextHosts(text2) {
+  const hosts = /* @__PURE__ */ new Set();
+  for (const [, raw] of text2.matchAll(URL_PATTERN)) {
+    if (raw === void 0) continue;
+    if (raw.startsWith("[")) {
+      const host2 = raw.replace(/^\[+|\]+$/g, "").toLowerCase();
+      if (isIPv6Literal(host2)) hosts.add(host2);
+    } else {
+      const name = raw.replace(/\.$/, "");
+      if (NAME.test(name)) hosts.add(name.toLowerCase());
+    }
+  }
+  for (const [, raw] of text2.matchAll(WORD_PATTERN)) {
+    const host2 = (raw ?? "").toLowerCase();
+    if (namedWord(host2)) hosts.add(host2);
+  }
+  for (const [, raw] of text2.matchAll(IPV6_PATTERN)) {
+    const host2 = (raw ?? "").toLowerCase();
+    if (isIPv6Literal(host2)) hosts.add(host2);
+  }
+  return hosts;
+}
+
 // arbiter-core/src/decision/verdict-composer.ts
 function composeVerdict(input2) {
   const {
@@ -61595,7 +62794,21 @@ async function decide(input2, deps) {
       return out2;
     }
   }
-  const nativeShortCircuits = isNativeTool && input2.phase !== "evidence";
+  if (input2.phase === "enforce") {
+    const row = selfProtectionRowOn(deps.selfProtection, input2.rawTool ?? input2.tool, input2.selfProtectionInput ?? input2.toolInput, input2.cwd);
+    if (row !== null) {
+      const out2 = {
+        verdict: "BLOCK",
+        reason: selfProtectionBlockReason(row),
+        appliedRule: selfProtectionAppliedRule(row),
+        evaluated: "local",
+        violations: []
+      };
+      recordAndAudit(input2, "BLOCK", out2.appliedRule, out2, store, grail ?? null, hookEvent, ts);
+      return out2;
+    }
+  }
+  const nativeShortCircuits = isNativeTool && input2.phase !== "evidence" && input2.nativeToServer !== true;
   if (isCatastrophic || nativeShortCircuits) {
     const composed = composeVerdict({
       approval_status: "approved",
@@ -61640,6 +62853,7 @@ async function decide(input2, deps) {
   const agentName = input2.agentName;
   const aiAppId = input2.aiAppId ?? (agentName ? deriveAiAppId(agentName, input2.sessionId) : void 0);
   const checkpoint = checkpointForHookPhase(input2.phase);
+  const userHosts = store.userHosts(input2.sessionId);
   const verdictReq = {
     session_id: input2.sessionId,
     tool: input2.tool,
@@ -61648,6 +62862,7 @@ async function decide(input2, deps) {
     ...checkpoint ? { checkpoint } : {},
     args_hash: input2.argsHash,
     session_actions: recentActions,
+    ...userHosts.length > 0 ? { user_hosts: userHosts } : {},
     local_bundle_revision: input2.bundleRevision,
     ...agentName ? { agent_name: agentName } : {},
     ...input2.userId ? { user_id: input2.userId } : {},
@@ -61816,7 +63031,7 @@ function recordAndAudit(input2, verdict, appliedRule, out, store, grail, hookEve
     store.resetStopGuard(input2.sessionId);
   }
   if (grail) {
-    const record2 = {
+    const record3 = {
       session_id: input2.sessionId,
       tool: input2.tool,
       verdict,
@@ -61826,8 +63041,200 @@ function recordAndAudit(input2, verdict, appliedRule, out, store, grail, hookEve
       reason: out.reason,
       ts
     };
-    grail.enqueue(record2);
+    grail.enqueue(record3);
   }
+}
+
+// arbiter-core/src/contract/catastrophic.ts
+function isCatastrophicMatch(toolName, toolInput, denyList) {
+  const candidate = `${toolName} ${JSON.stringify(toolInput)}`;
+  return denyList.some((entry) => candidate.includes(entry));
+}
+
+// arbiter-core/src/contract/shell-catastrophic.ts
+var WRAPPERS2 = /* @__PURE__ */ new Map([
+  ["sudo", ["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--role", "--type", "--other-user", "--command-timeout"]],
+  ["doas", ["-u", "-C"]],
+  ["env", ["-u", "-C"]],
+  ["nice", ["-n"]],
+  ["timeout", ["-s", "-k", "--signal", "--kill-after"]],
+  ["xargs", ["-n", "-P", "-I", "-L", "-d", "-s", "-E"]],
+  ["exec", ["-a"]],
+  ["nohup", []],
+  ["time", []],
+  ["command", []],
+  ["builtin", []]
+]);
+var KEYWORDS2 = /* @__PURE__ */ new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+var SHELLS2 = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+var ROOT_TARGETS = /* @__PURE__ */ new Set([
+  "/",
+  "/.",
+  "/bin",
+  "/boot",
+  "/dev",
+  "/etc",
+  "/home",
+  "/lib",
+  "/lib64",
+  "/media",
+  "/mnt",
+  "/opt",
+  "/proc",
+  "/root",
+  "/run",
+  "/sbin",
+  "/srv",
+  "/sys",
+  "/usr",
+  "/var",
+  "/Users"
+]);
+var HOME_TARGETS = /* @__PURE__ */ new Set(["~", "$HOME", "${HOME}"]);
+var SAFE_DEVICE = /^of=\/dev\/(null|zero|stdout|stderr|tty|fd\/\d+)$/;
+var RULE_ENTRIES = /* @__PURE__ */ new Set([
+  "rm -rf /",
+  "rm -rf ~",
+  "mkfs.",
+  "dd if=",
+  ":(){:|:&};:",
+  "git push --force",
+  "git push -f"
+]);
+var MAX_SCRIPT_DEPTH2 = 3;
+function simpleCommands2(command) {
+  const commands = [];
+  let words = [];
+  let word = null;
+  let quote = "";
+  let quotedStart = false;
+  const endWord = () => {
+    if (word !== null) words.push(quotedStart && word.startsWith("~") ? `./${word}` : word);
+    word = null;
+    quotedStart = false;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length > 0) commands.push(words);
+    words = [];
+  };
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = "";
+      else if (ch === "\\" && quote === '"' && i + 1 < command.length) word = (word ?? "") + command[++i];
+      else word = (word ?? "") + ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      if (word !== null && word.endsWith("$") && command[i - 1] === "$") word = word.slice(0, -1) || null;
+      if (word === null) quotedStart = true;
+      word = word ?? "";
+    } else if (ch === "#" && word === null) {
+      while (i + 1 < command.length && command[i + 1] !== "\n") i++;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      const next = command[++i];
+      if (next !== "\n") word = (word ?? "") + next;
+    } else if (ch === " " || ch === "	") {
+      endWord();
+    } else if (";&|\n\r()`".includes(ch)) {
+      endCommand();
+    } else {
+      word = (word ?? "") + ch;
+    }
+  }
+  endCommand();
+  return commands;
+}
+function commandName2(word) {
+  return word.slice(word.lastIndexOf("/") + 1);
+}
+function commandIndex2(words) {
+  let i = 0;
+  for (; ; ) {
+    while (i < words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]) || KEYWORDS2.has(words[i]))) i++;
+    const name = commandName2(words[i] ?? "");
+    const valueOptions = WRAPPERS2.get(name);
+    if (valueOptions === void 0) return i;
+    i++;
+    while (i < words.length && words[i].startsWith("-")) {
+      const option = words[i];
+      i += valueOptions.includes(option) || /^-[A-Za-z]{2,}$/.test(option) && valueOptions.includes(`-${option.slice(-1)}`) ? 2 : 1;
+    }
+    if (name === "timeout") i++;
+  }
+}
+function deleteTarget(word) {
+  return word.replace(/\/+/g, "/").replace(/(?:\/\.?\*?)+$/, "") || "/";
+}
+function rmEntry(args, onList) {
+  let recursive2 = false;
+  let force = false;
+  for (const arg of args) {
+    if (arg === "--recursive") recursive2 = true;
+    else if (arg === "--force") force = true;
+    else if (/^-[A-Za-z]+$/.test(arg)) {
+      if (/[rR]/.test(arg)) recursive2 = true;
+      if (arg.includes("f")) force = true;
+    }
+  }
+  if (!recursive2 || !force) return null;
+  for (const arg of args) {
+    if (arg.startsWith("-")) continue;
+    const target = deleteTarget(arg);
+    if (ROOT_TARGETS.has(target) && onList("rm -rf /")) return "rm -rf /";
+    if ((HOME_TARGETS.has(target) || /^\/(?:Users|home)\/[^/]+$/.test(target)) && onList("rm -rf ~")) return "rm -rf ~";
+  }
+  return null;
+}
+function gitPushEntry(args, onList) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith("-")) i += ["-C", "-c", "--git-dir", "--work-tree"].includes(args[i]) ? 2 : 1;
+  if (args[i] !== "push") return null;
+  for (const arg of args.slice(i + 1)) {
+    if ((arg === "--force" || arg.length > 1 && arg.startsWith("+")) && onList("git push --force")) return "git push --force";
+    if (/^-[A-Za-z]*f[A-Za-z]*$/.test(arg) && onList("git push -f")) return "git push -f";
+  }
+  return null;
+}
+function entryOfCommand(words, denyList, depth) {
+  const at = commandIndex2(words);
+  const name = commandName2(words[at] ?? "");
+  const args = words.slice(at + 1);
+  const onList = (entry) => denyList.includes(entry);
+  if (depth < MAX_SCRIPT_DEPTH2) {
+    if (name === "eval") return entryOfScript(args.join(" "), denyList, depth + 1);
+    if (SHELLS2.has(name)) {
+      const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg));
+      const script = flag >= 0 ? args[flag + 1] : void 0;
+      if (script !== void 0) return entryOfScript(script, denyList, depth + 1);
+    }
+  }
+  if (name === "rm") return rmEntry(args, onList);
+  if ((name === "mkfs" || name.startsWith("mkfs.")) && onList("mkfs.")) return "mkfs.";
+  if (name === "dd" && onList("dd if=") && args.some((arg) => arg.startsWith("of=/dev/") && !SAFE_DEVICE.test(arg))) return "dd if=";
+  if (name === "git") return gitPushEntry(args, onList);
+  for (const entry of denyList) {
+    if (RULE_ENTRIES.has(entry)) continue;
+    const entryWords = entry.trim().split(/\s+/);
+    if (entryWords[0] === name && entryWords.slice(1).every((w, k) => args[k] === w)) return entry;
+  }
+  return null;
+}
+function entryOfScript(script, denyList, depth) {
+  const unquoted = script.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "").replace(/\s+/g, "");
+  if (unquoted.includes(":(){:|:&};:") && denyList.includes(":(){:|:&};:")) return ":(){:|:&};:";
+  for (const words of simpleCommands2(script)) {
+    const entry = entryOfCommand(words, denyList, depth);
+    if (entry !== null) return entry;
+  }
+  return null;
+}
+function catastrophicShellEntry(command, denyList) {
+  return entryOfScript(command, denyList, 0);
+}
+var CONFIG_SWITCH_HINT = "set nativeAutoAllow: true in ~/.config/arbiter/config.yaml";
+function catastrophicBlockReason(entry, switchHint) {
+  return `LangGuard Arbiter blocked this command. It matches the entry "${entry}" of the catastrophic deny-list. Do not try the command again in another form. If the command is necessary, the developer can run it in a terminal. To turn off this check, ${switchHint}.`;
 }
 
 // arbiter-core/src/util/args-hash.ts
@@ -61873,6 +63280,548 @@ var import_undici10 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/bundle/opa-sidecar.ts
 var import_undici11 = __toESM(require_undici(), 1);
+
+// arbiter-shell/src/tokenizer.ts
+function splitCompoundCommand(raw) {
+  const subCommands = [];
+  let current = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch === " " || ch === "	") {
+      i++;
+      continue;
+    }
+    if (ch !== " " && ch !== "	" && ch !== "\n" && ch !== "\r" && ch !== "&" && !(ch === "|" && raw[i + 1] === "|") && ch !== "|" && ch !== ";" && ch !== ">" && ch !== "<" && ch !== "`" && !(ch === "$" && raw[i + 1] === "(")) {
+      let wordTok = "";
+      while (i < raw.length && raw[i] !== " " && raw[i] !== "	" && raw[i] !== "\n" && raw[i] !== "\r" && raw[i] !== "&" && !(raw[i] === "|" && raw[i + 1] === "|") && raw[i] !== "|" && raw[i] !== ";" && raw[i] !== ">" && raw[i] !== "<" && raw[i] !== "`" && !(raw[i] === "$" && raw[i + 1] === "(")) {
+        if (raw[i] === "'") {
+          i++;
+          while (i < raw.length && raw[i] !== "'") {
+            wordTok += raw[i];
+            i++;
+          }
+          i++;
+        } else if (raw[i] === '"') {
+          i++;
+          while (i < raw.length && raw[i] !== '"') {
+            if (raw[i] === "\\" && i + 1 < raw.length) {
+              i++;
+              wordTok += raw[i];
+            } else {
+              wordTok += raw[i];
+            }
+            i++;
+          }
+          i++;
+        } else {
+          wordTok += raw[i];
+          i++;
+        }
+      }
+      if (wordTok) current.push(wordTok);
+      continue;
+    }
+    if (ch === "&" && raw[i + 1] === "&" || ch === "|" && raw[i + 1] === "|") {
+      if (current.length > 0) subCommands.push(current);
+      current = [];
+      i += 2;
+      continue;
+    }
+    if (ch === "|") {
+      if (current.length > 0) subCommands.push(current);
+      current = [];
+      i++;
+      continue;
+    }
+    if (ch === ";") {
+      if (current.length > 0) subCommands.push(current);
+      current = [];
+      i++;
+      continue;
+    }
+    if (ch === "\n" || ch === "\r") {
+      if (current.length > 0) subCommands.push(current);
+      current = [];
+      i++;
+      continue;
+    }
+    if (ch === "&") {
+      if (current.length > 0) subCommands.push(current);
+      current = [];
+      i++;
+      continue;
+    }
+    if (ch === "`") {
+      let tok = "";
+      i++;
+      while (i < raw.length && raw[i] !== "`") {
+        tok += raw[i];
+        i++;
+      }
+      i++;
+      if (tok.trim()) {
+        const subArgv = parseArgv(tok);
+        if (subArgv.length > 0) {
+          if (current.length > 0) subCommands.push(current);
+          current = subArgv;
+        }
+      }
+      continue;
+    }
+    if (ch === "$" && raw[i + 1] === "(") {
+      i += 2;
+      let depth = 1;
+      let tok = "";
+      while (i < raw.length && depth > 0) {
+        if (raw[i] === "(") {
+          depth++;
+        } else if (raw[i] === ")") {
+          depth--;
+          if (depth === 0) {
+            i++;
+            break;
+          }
+        }
+        tok += raw[i];
+        i++;
+      }
+      if (tok.trim()) {
+        const subArgv = parseArgv(tok);
+        if (subArgv.length > 0) {
+          if (current.length > 0) subCommands.push(current);
+          current = subArgv;
+        }
+      }
+      continue;
+    }
+    if ((ch === "<" || ch === ">") && raw[i + 1] === "(") {
+      i += 2;
+      let depth = 1;
+      let tok = "";
+      while (i < raw.length && depth > 0) {
+        if (raw[i] === "(") {
+          depth++;
+        } else if (raw[i] === ")") {
+          depth--;
+          if (depth === 0) {
+            i++;
+            break;
+          }
+        }
+        tok += raw[i];
+        i++;
+      }
+      if (tok.trim()) {
+        const subArgv = parseArgv(tok);
+        if (subArgv.length > 0) {
+          if (current.length > 0) subCommands.push(current);
+          current = subArgv;
+        }
+      }
+      continue;
+    }
+    if (ch === ">" || ch === "<") {
+      const op = ch;
+      i++;
+      if (op === ">" && i < raw.length && raw[i] === ">") i++;
+      while (i < raw.length && (raw[i] === " " || raw[i] === "	")) i++;
+      let target = "";
+      while (i < raw.length && raw[i] !== " " && raw[i] !== "	" && raw[i] !== "\n" && raw[i] !== "\r" && raw[i] !== ";" && raw[i] !== "&" && raw[i] !== "|" && raw[i] !== ">" && raw[i] !== "<") {
+        if (raw[i] === '"' || raw[i] === "'") {
+          i++;
+          continue;
+        }
+        target += raw[i];
+        i++;
+      }
+      if (target) current.push(target);
+      continue;
+    }
+    i++;
+  }
+  if (current.length > 0) subCommands.push(current);
+  return subCommands.length > 0 ? subCommands : [[]];
+}
+function parseArgv(raw) {
+  const argv2 = [];
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i] === " " || raw[i] === "	") {
+      i++;
+      continue;
+    }
+    if (raw[i] === "'") {
+      let tok2 = "";
+      i++;
+      while (i < raw.length && raw[i] !== "'") {
+        tok2 += raw[i++];
+      }
+      i++;
+      argv2.push(tok2);
+      continue;
+    }
+    if (raw[i] === '"') {
+      let tok2 = "";
+      i++;
+      while (i < raw.length && raw[i] !== '"') {
+        if (raw[i] === "\\" && i + 1 < raw.length) {
+          i++;
+          tok2 += raw[i];
+        } else {
+          tok2 += raw[i];
+        }
+        i++;
+      }
+      i++;
+      argv2.push(tok2);
+      continue;
+    }
+    let tok = "";
+    while (i < raw.length && raw[i] !== " " && raw[i] !== "	" && raw[i] !== "'" && raw[i] !== '"') {
+      tok += raw[i++];
+    }
+    if (tok) argv2.push(tok);
+  }
+  return argv2;
+}
+var SHELL_WRAPPER_CMDS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+var RUNNER_PREFIXES = /* @__PURE__ */ new Set([
+  "sudo",
+  "env",
+  "nice",
+  "time",
+  "ionice",
+  "nohup",
+  "xargs",
+  "command",
+  "exec",
+  "doas",
+  "sg",
+  "runuser"
+]);
+function isAssignment(tok) {
+  return tok.includes("=") && !tok.startsWith("-");
+}
+function stripRunnerPrefixes(argv2) {
+  let i = 0;
+  while (i < argv2.length && (RUNNER_PREFIXES.has(argv2[i]) || isAssignment(argv2[i]))) {
+    i++;
+  }
+  return argv2.slice(i);
+}
+function expandShellWrapper(argv2, rawFull) {
+  const effective = stripRunnerPrefixes(argv2);
+  if (effective.length === 0) return null;
+  const cmd0 = effective[0];
+  if (cmd0 === "eval") {
+    const inner = effective.slice(1).join(" ").trim();
+    if (!inner) return null;
+    return splitCompoundCommand(inner).map((innerArgv) => ({
+      argv: innerArgv,
+      raw: rawFull,
+      // preserve full raw for catastrophic check
+      tool: "Bash"
+    }));
+  }
+  if (SHELL_WRAPPER_CMDS.has(cmd0)) {
+    const cIdx = effective.indexOf("-c");
+    if (cIdx !== -1 && cIdx + 1 < effective.length) {
+      const inner = effective[cIdx + 1].trim();
+      if (!inner) return null;
+      return splitCompoundCommand(inner).map((innerArgv) => ({
+        argv: innerArgv,
+        raw: rawFull,
+        tool: "Bash"
+      }));
+    }
+  }
+  return null;
+}
+function tokenizeBashCommand(command, toolName = "Bash") {
+  const raw = command.trim();
+  const subCommands = splitCompoundCommand(raw);
+  const results = [];
+  for (const argv2 of subCommands) {
+    const expanded = expandShellWrapper(argv2, raw);
+    if (expanded !== null && expanded.length > 0) {
+      results.push({ argv: argv2, raw, tool: toolName });
+      results.push(...expanded);
+    } else {
+      results.push({ argv: argv2, raw, tool: toolName });
+    }
+  }
+  return results;
+}
+function tokenizeFileTool(filePath, toolName) {
+  return {
+    argv: [],
+    raw: "",
+    tool: toolName,
+    path: filePath
+  };
+}
+function normalizeShellInput(toolName, toolInput) {
+  const lower = toolName.toLowerCase();
+  if (lower === "bash") {
+    const cmd = typeof toolInput["command"] === "string" ? toolInput["command"] : "";
+    return tokenizeBashCommand(cmd, toolName);
+  }
+  if (lower === "notebookedit") {
+    const path = typeof toolInput["notebook_path"] === "string" ? toolInput["notebook_path"] : "";
+    return [tokenizeFileTool(path, toolName)];
+  }
+  if (lower === "edit" || lower === "write" || lower === "read" || lower === "multiedit") {
+    const path = typeof toolInput["file_path"] === "string" ? toolInput["file_path"] : typeof toolInput["path"] === "string" ? toolInput["path"] : "";
+    return [tokenizeFileTool(path, toolName)];
+  }
+  return [{ argv: [], raw: "", tool: toolName }];
+}
+
+// arbiter-shell/src/shell-verdict.ts
+function shellClassificationToVerdict(cls, mode = "enforce", unknownDefault = "ASK") {
+  const { action_type, risk_tier, matched } = cls;
+  if (action_type === "catastrophic" || risk_tier === "critical") {
+    return {
+      verdict: "BLOCK",
+      reason: `Catastrophic shell action blocked${matched ? `: "${matched}"` : ""}`,
+      appliedRule: "shell_catastrophic",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  if (action_type === "classifier_unavailable") {
+    return {
+      verdict: "ASK",
+      reason: "Shell classifier unavailable \u2014 asking the human (fail-CLOSED)",
+      appliedRule: "shell_classifier_unavailable",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  if (risk_tier === "high") {
+    if (mode === "enforce") {
+      return {
+        verdict: "BLOCK",
+        reason: `High-risk shell action (${action_type}) blocked in enforce mode${matched ? `: "${matched}"` : ""}`,
+        appliedRule: "shell_high_enforce",
+        action_type,
+        risk_tier,
+        matched
+      };
+    }
+    return {
+      verdict: "ASK",
+      reason: `High-risk shell action (${action_type}) requires human review${matched ? `: "${matched}"` : ""}`,
+      appliedRule: "shell_high_ask",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  if (risk_tier === "medium") {
+    return {
+      verdict: "ASK",
+      reason: `Medium-risk shell action (${action_type}) requires review${matched ? `: "${matched}"` : ""}`,
+      appliedRule: "shell_medium_ask",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  if (action_type === "safe_read" && risk_tier === "low") {
+    return {
+      verdict: "ALLOW",
+      appliedRule: "shell_safe_read_allow",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  if (unknownDefault === "ALLOW") {
+    return {
+      verdict: "ALLOW",
+      appliedRule: "shell_native_default_allow",
+      action_type,
+      risk_tier,
+      matched
+    };
+  }
+  return {
+    verdict: "ASK",
+    reason: `Unrecognized shell action (${action_type || "unknown"}) \u2014 asking the human (fail-CLOSED default)`,
+    appliedRule: "shell_unknown_ask",
+    action_type,
+    risk_tier,
+    matched
+  };
+}
+function worstVerdict(verdicts) {
+  if (verdicts.length === 0) {
+    return {
+      verdict: "ALLOW",
+      appliedRule: "shell_empty",
+      action_type: "unknown",
+      risk_tier: "low",
+      matched: ""
+    };
+  }
+  const order = { BLOCK: 2, ASK: 1, ALLOW: 0 };
+  return verdicts.reduce(
+    (worst, cur) => order[cur.verdict] > order[worst.verdict] ? cur : worst
+  );
+}
+
+// arbiter-shell/src/native-gate.ts
+var RANK = { ALLOW: 0, ASK: 1, BLOCK: 2 };
+var CLASSIFIER_UNAVAILABLE = { action_type: "classifier_unavailable", risk_tier: "high", matched: "" };
+async function classify(input2, localOpa) {
+  if (!localOpa) return CLASSIFIER_UNAVAILABLE;
+  if (localOpa.pinned && !await localOpa.pinned().catch(() => false)) return CLASSIFIER_UNAVAILABLE;
+  const answer = await localOpa.evalRule("langguard", "shell_action", input2);
+  if (!answer.available || answer.result === null || typeof answer.result !== "object") return CLASSIFIER_UNAVAILABLE;
+  const { action_type, risk_tier, matched } = answer.result;
+  if (typeof action_type !== "string" || typeof risk_tier !== "string") return CLASSIFIER_UNAVAILABLE;
+  return { action_type, risk_tier, matched: typeof matched === "string" ? matched : "" };
+}
+async function classifyNativeTool(toolName, toolInput, localOpa) {
+  const unknownDefault = toolName.toLowerCase() === "bash" ? "ASK" : "ALLOW";
+  const verdicts = await Promise.all(
+    normalizeShellInput(toolName, toolInput).map(
+      async (input2) => shellClassificationToVerdict(await classify(input2, localOpa), "enforce", unknownDefault)
+    )
+  );
+  return worstVerdict(verdicts);
+}
+function classifierOutcome(classifier, config3) {
+  const absent = classifier.action_type === "classifier_unavailable";
+  if (config3.nativeClassifier !== "enforce") {
+    return { verdict: "ALLOW", appliedRule: absent ? "shell_classifier_unavailable_record" : classifier.verdict === "ALLOW" ? classifier.appliedRule : "shell_record_only" };
+  }
+  if (absent) {
+    return config3.enforcementMode === "strict" ? { verdict: "ASK", reason: classifier.reason, appliedRule: classifier.appliedRule } : { verdict: "ALLOW", appliedRule: "shell_classifier_unavailable_fail_open" };
+  }
+  return { verdict: classifier.verdict, reason: classifier.reason, appliedRule: classifier.appliedRule };
+}
+async function decideNativeTool(call, deps) {
+  const { config: config3 } = deps;
+  const ts = deps.now?.() ?? (/* @__PURE__ */ new Date()).toISOString();
+  const protectedRow = selfProtectionRowOn(deps.selfProtection, call.toolName, call.toolInput, call.cwd);
+  if (protectedRow !== null) {
+    const decision2 = {
+      verdict: "BLOCK",
+      reason: selfProtectionBlockReason(protectedRow),
+      appliedRule: selfProtectionAppliedRule(protectedRow),
+      classifier: null,
+      askedServer: false,
+      gated: true
+    };
+    record2(call, decision2, deps, ts);
+    return decision2;
+  }
+  if (config3.nativeAutoAllow || !gatedNativeTools(call.harness).includes(call.toolName)) {
+    const composed = composeVerdict({
+      approval_status: "approved",
+      scope_tier: null,
+      isNativeTool: true,
+      isCatastrophic: isCatastrophicMatch(call.toolName, call.toolInput, config3.catastrophicDenyList),
+      violations: [],
+      engineUnreachable: false,
+      mode: config3.unknownVerdict === "BLOCK" ? "enforce" : "permissive"
+    });
+    const decision2 = { ...composed, classifier: null, askedServer: false, gated: false };
+    record2(call, decision2, deps, ts);
+    return decision2;
+  }
+  const command = call.toolInput["command"];
+  const entry = call.toolName === NATIVE_SHELL_TOOL && typeof command === "string" ? catastrophicShellEntry(command, config3.catastrophicDenyList) : null;
+  if (entry !== null) {
+    const decision2 = {
+      verdict: "BLOCK",
+      reason: catastrophicBlockReason(entry, CONFIG_SWITCH_HINT),
+      appliedRule: "catastrophic_deny_list",
+      classifier: null,
+      askedServer: false,
+      gated: true
+    };
+    record2(call, decision2, deps, ts);
+    return decision2;
+  }
+  const classifier = await classifyNativeTool(call.toolName, call.toolInput, deps.localOpa);
+  const local = classifierOutcome(classifier, config3);
+  const named = local.verdict !== "BLOCK" && deps.nativeToolPolicies?.()?.has(call.toolName) === true;
+  if (!named) {
+    const decision2 = { ...local, classifier, askedServer: false, gated: true };
+    record2(call, decision2, deps, ts);
+    return decision2;
+  }
+  const server = await runGate(
+    {
+      sessionId: call.sessionId,
+      tool: call.toolName,
+      rawTool: call.toolName,
+      phase: "enforce",
+      argsHash: hashArgs(call.toolInput),
+      toolInput: call.toolInput,
+      nativeToServer: true,
+      cwd: call.cwd,
+      tenantId: deps.tenantId,
+      bundleRevision: deps.bundleRevision,
+      agentName: call.harness,
+      userId: deps.userId,
+      aiAppId: deps.aiAppId,
+      department: deps.department,
+      environment: deps.environment
+    },
+    {
+      store: deps.sessions,
+      remoteClient: deps.engine,
+      ...deps.localOpa ? { localOpa: deps.localOpa } : {},
+      grail: deps.grail,
+      config: config3,
+      hookEvent: "enforce",
+      onNoCredential: deps.onNoCredential,
+      // This function made the check above.
+      selfProtection: null
+    }
+  );
+  if (RANK[server.verdict] >= RANK[local.verdict]) {
+    if (classifier.verdict !== "ALLOW") audit(call, { ...local, classifier, askedServer: true, gated: true }, deps, ts);
+    return { verdict: server.verdict, reason: server.reason, appliedRule: server.appliedRule, classifier, askedServer: true, gated: true };
+  }
+  const decision = { ...local, classifier, askedServer: true, gated: true };
+  audit(call, decision, deps, ts);
+  return decision;
+}
+function record2(call, decision, deps, ts) {
+  countLocalDecision("hooks");
+  const { category, capabilities } = deriveSessionActionMetadata(call.toolName, decision.classifier?.action_type);
+  deps.sessions.recordAction(call.sessionId, { tool: call.toolName, phase: "enforce", verdict: decision.verdict, ts, category, capabilities });
+  deps.sessions.resetStopGuard(call.sessionId);
+  audit(call, decision, deps, ts);
+}
+function audit(call, decision, deps, ts) {
+  const cls = decision.classifier;
+  const would = cls !== null && cls.action_type !== "classifier_unavailable" && cls.verdict !== decision.verdict ? cls : null;
+  if (!deps.grail || decision.verdict === "ALLOW" && would === null) return;
+  try {
+    deps.grail.enqueue({
+      session_id: call.sessionId,
+      tool: call.toolName,
+      verdict: decision.verdict,
+      applied_rule: decision.appliedRule,
+      hook_event: "enforce",
+      bundle_revision: deps.bundleRevision,
+      reason: decision.reason ?? would?.reason,
+      ts,
+      ...would ? { would_verdict: would.verdict } : {},
+      ...deps.userId ? { user_id: deps.userId } : {}
+    });
+  } catch {
+  }
+}
 
 // arbiter-codex/src/tool-normalize.ts
 var MCP_PREFIX = "mcp__";
@@ -61932,10 +63881,10 @@ function isCatastrophicMatch2(toolName, toolInput, denyList) {
   const candidate = `${toolName} ${JSON.stringify(toolInput)}`;
   return denyList.some((entry) => candidate.includes(entry));
 }
-function emitAudit(audit, rec) {
-  if (!audit) return;
+function emitAudit(audit2, rec) {
+  if (!audit2) return;
   try {
-    audit(rec);
+    audit2(rec);
   } catch {
   }
 }
@@ -61948,6 +63897,10 @@ function makeScreenHandler(deps, registeredHarness) {
   return async (ctx) => {
     const body = ctx.body;
     const sessionId = str2(body?.session_id) ?? "unknown";
+    const prompt = body?.prompt;
+    if (str2(body?.hook_event_name) === "UserPromptSubmit" && typeof prompt === "string") {
+      deps.sessions.addUserHosts(sessionId, extractTextHosts(prompt));
+    }
     const harness = harnessFromBody(body, registeredHarness);
     const sessionTools = Array.isArray(body?.mcp_tools) ? body.mcp_tools.filter((t) => typeof t === "string") : void 0;
     const req = { session_id: sessionId, session_tools: sessionTools };
@@ -62014,6 +63967,7 @@ async function enforceInner(ctx, deps, registeredHarness) {
   const rawToolName = str2(body?.tool_name) ?? "";
   const harness = harnessFromBody(body, registeredHarness);
   const toolInput = typeof body?.tool_input === "object" && body.tool_input !== null ? body.tool_input : {};
+  const cwd = [body?.cwd, toolInput["cwd"]].find((v) => typeof v === "string" && v !== "");
   const { normalized, isNativeTool } = normalizeToolName(rawToolName);
   if (!isNativeTool && !normalized.includes(".")) {
     const ts = (/* @__PURE__ */ new Date()).toISOString();
@@ -62039,34 +63993,38 @@ async function enforceInner(ctx, deps, registeredHarness) {
   }
   const catastrophic = isCatastrophicMatch2(rawToolName, toolInput, deps.config.catastrophicDenyList);
   if (isNativeTool) {
-    const result = composeVerdict({
-      approval_status: "approved",
-      // native not resolver-checked
-      scope_tier: null,
-      isNativeTool: true,
-      isCatastrophic: catastrophic,
-      violations: [],
-      engineUnreachable: false,
-      mode: deps.config.unknownVerdict === "BLOCK" ? "enforce" : "permissive"
-    });
-    const permissionDecision2 = verdictToPermission(result.verdict, harness);
-    const ts = (/* @__PURE__ */ new Date()).toISOString();
-    countLocalDecision("hooks");
-    const action = { tool: normalized, phase: "enforce", verdict: result.verdict, ts };
-    deps.sessions.recordAction(sessionId, action);
-    deps.sessions.resetStopGuard(sessionId);
+    const nativeOpa = deps.localOpa?.();
+    const result = await decideNativeTool(
+      { sessionId, toolName: rawToolName, toolInput, harness, cwd },
+      {
+        config: deps.config,
+        sessions: deps.sessions,
+        engine: deps.engine,
+        grail: deps.grail,
+        ...nativeOpa ? { localOpa: nativeOpa } : {},
+        nativeToolPolicies: deps.nativeToolPolicies,
+        selfProtection: deps.selfProtection,
+        bundleRevision: deps.getBundleRevision?.() ?? "",
+        tenantId: deps.tenantId ?? "",
+        userId: deps.userId,
+        aiAppId: deps.aiAppId,
+        department: deps.department,
+        environment: deps.environment
+      }
+    );
     emitAudit(deps.audit, {
       session_id: sessionId,
       tool: normalized,
       hook_event: "enforce",
       verdict: result.verdict,
       applied_rule: result.appliedRule,
-      ts
+      ts: (/* @__PURE__ */ new Date()).toISOString()
     });
+    const noDecision = result.gated && result.verdict === "ALLOW";
     const output3 = {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        permissionDecision: permissionDecision2,
+        ...noDecision ? {} : { permissionDecision: verdictToPermission(result.verdict, harness) },
         ...result.reason ? { permissionDecisionReason: result.reason } : {}
       }
     };
@@ -62082,7 +64040,8 @@ async function enforceInner(ctx, deps, registeredHarness) {
     ...localOpa ? { localOpa } : {},
     grail: deps.grail,
     config: deps.config,
-    hookEvent: "enforce"
+    hookEvent: "enforce",
+    selfProtection: deps.selfProtection
   };
   const gateResult = await runGate(
     {
@@ -62094,6 +64053,8 @@ async function enforceInner(ctx, deps, registeredHarness) {
       // inside the gate (before its cache lookup) for MCP tools too.
       argsHash: hashArgs(toolInput),
       catastrophicInput: catastrophic,
+      cwd,
+      selfProtectionInput: toolInput,
       tenantId,
       bundleRevision,
       // Identity enrichment: harness literal + daemon-resolved identity.
@@ -62223,12 +64184,12 @@ function registerCodexHooks(handle, deps, opts = {}) {
 }
 
 // arbiter-cursor/plugin/lib/daemon-paths.mjs
-import { join as join18 } from "node:path";
-import { homedir as homedir9 } from "node:os";
+import { join as join19 } from "node:path";
+import { homedir as homedir10 } from "node:os";
 function resolveDataDir(env = process.env) {
   const fromEnv = typeof env.ARBITER_DATA_DIR === "string" ? env.ARBITER_DATA_DIR.trim() : "";
   if (fromEnv) return fromEnv;
-  return join18(homedir9(), ".config", "arbiter");
+  return join19(homedir10(), ".config", "arbiter");
 }
 
 // arbiter-cursor/plugin/monitor/launch.mjs
@@ -62243,7 +64204,7 @@ var { values: argv } = parseArgs({
 });
 var dataDir = argv["data-dir"] ?? resolveDataDir(process.env);
 mkdirSync7(dataDir, { recursive: true });
-var logFile = join19(dataDir, "arbiter-monitor.log");
+var logFile = join20(dataDir, "arbiter-monitor.log");
 function log(msg) {
   try {
     appendFileSync3(logFile, `[${(/* @__PURE__ */ new Date()).toISOString()}] ${msg}
@@ -62256,8 +64217,8 @@ console.info = (...a) => log(a.map(String).join(" "));
 console.debug = (...a) => log(a.map(String).join(" "));
 console.warn = (...a) => log(a.map(String).join(" "));
 console.error = (...a) => log(a.map(String).join(" "));
-function daemonUrlYamlScalar(text, key) {
-  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text);
+function daemonUrlYamlScalar(text2, key) {
+  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text2);
   if (!m) return void 0;
   let v = m[1].trim();
   const q = v[0];
@@ -62273,9 +64234,9 @@ function daemonUrlYamlScalar(text, key) {
 function readDaemonUrl() {
   const envUrl = (process.env.ARBITER_DAEMON_URL ?? "").trim();
   if (envUrl) return envUrl;
-  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join19(homedir10(), ".config", "arbiter", "config.yaml");
+  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join20(homedir11(), ".config", "arbiter", "config.yaml");
   try {
-    return (daemonUrlYamlScalar(readFileSync14(path, "utf8"), "daemonUrl") ?? "").trim();
+    return (daemonUrlYamlScalar(readFileSync15(path, "utf8"), "daemonUrl") ?? "").trim();
   } catch {
     return "";
   }
@@ -62359,7 +64320,7 @@ try {
     ...portOverride ? { port: portOverride } : {},
     env: process.env,
     // R26: the daemon.json of the release before the MAC protocol; the launcher stops that daemon.
-    legacyLockfile: process.env.ARBITER_LOCKFILE?.trim() || join19(homedir10(), ".config", "arbiter", "daemon.json"),
+    legacyLockfile: process.env.ARBITER_LOCKFILE?.trim() || join20(homedir11(), ".config", "arbiter", "daemon.json"),
     log,
     deps: {
       registerArbiterClaudeHooks: registerArbiterCursorHooks,

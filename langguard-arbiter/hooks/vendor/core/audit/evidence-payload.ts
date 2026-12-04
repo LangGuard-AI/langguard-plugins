@@ -22,6 +22,11 @@ export interface AuditRecord {
    * the machine saw, such as a local BLOCK, reaches the server only as this record. Absent when no user could be resolved.
    */
   user_id?: string;
+  /**
+   * The verdict that the shell classifier gave to a native tool call in record-only
+   * mode, when it is not the verdict that the call got. Surfaced as `arbiter.would_verdict`.
+   */
+  would_verdict?: Verdict;
 }
 
 export function buildOtlpPayload(records: AuditRecord[]): unknown {
@@ -40,6 +45,9 @@ export function buildOtlpPayload(records: AuditRecord[]): unknown {
       { key: 'arbiter.tool', value: { stringValue: r.tool } },
       ...(r.seq !== undefined
         ? [{ key: 'arbiter.seq', value: { intValue: String(r.seq) } }]
+        : []),
+      ...(r.would_verdict !== undefined
+        ? [{ key: 'arbiter.would_verdict', value: { stringValue: r.would_verdict } }]
         : []),
       ...(r.user_id !== undefined && r.user_id !== ''
         ? [{ key: 'user.id', value: { stringValue: r.user_id } }]

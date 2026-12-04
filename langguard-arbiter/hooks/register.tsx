@@ -16,6 +16,7 @@ import {
   noteToolFailure,
   recordPermissionRequest,
 } from './gate/hooks.ts'
+import { gateNativeToolCall } from './gate/native.ts'
 import { addPostureContext } from './posture/prompt.ts'
 import { endSession, flushOnTurnComplete, recheckOnPress, resetPosture, startSession } from './state.ts'
 import { drawBand, drawPresence } from './ui/band.tsx'
@@ -24,6 +25,9 @@ import { drawToolGroup, drawToolResult, drawToolRow } from './ui/tool-row.tsx'
 
 const GATED = { tool: /^mcp__/ } as const
 const GATED_CLASSIC = { tool_name: /^mcp__/ } as const
+// The shell tool. The mod checks its command against the catastrophic list. It has nothing to
+// decide for a file tool: the list is never applied to file content.
+const NATIVE_GATED = { tool: /^Bash$/ } as const
 const OWN_ROWS = { key: /^langguard-arbiter\./ } as const
 const TOOL_RESULT = { door: 'tool-result' } as const
 const TOOL_ROW = { component: 'ToolUse', props: GATED } as const
@@ -45,6 +49,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', flushOnTurnComplete)
   on('session.end', endSession)
   on('tool.call', GATED, gateToolCall).catch(failToolCall)
+  on('tool.call', NATIVE_GATED, gateNativeToolCall)
   on('tool.check', GATED, gateToolCheck).catch(failToolCheck)
   on('mcp.call', gateMcpCall).catch(failMcpCall)
   on('config.set', OWN_ROWS, guardConfig).catch(failConfigSet)

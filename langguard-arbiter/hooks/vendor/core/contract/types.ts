@@ -283,6 +283,13 @@ export interface VerdictRequest {
   content?: VerdictContent;
   /** last ≤50 actions this session, for sequence-aware decisions (Phase 6). */
   session_actions?: SessionAction[];
+  /**
+   * The hosts that the user named in a prompt of this session (session-state.ts), at most 200,
+   * in lower case with no port. The server gives them to Rego as `input.user_hosts`. Only the
+   * hosts leave the daemon, never the prompt text. Absent: the user named no host, or the daemon
+   * has no prompt of this session.
+   */
+  user_hosts?: string[];
   local_bundle_revision?: string;
   // ── Identity enrichment (optional additive — keeps lockstep with the server's
   // ArbiterVerdictRequest in server/services/arbiter/arbiter-types.ts). These let the

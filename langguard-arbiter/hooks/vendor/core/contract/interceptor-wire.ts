@@ -49,6 +49,7 @@ export function buildInvokeRequest(body: VerdictRequest, id: string) {
           ...(body.session_actions !== undefined
             ? { session_actions: body.session_actions }
             : {}),
+          ...(body.user_hosts !== undefined ? { user_hosts: body.user_hosts } : {}),
           ...(body.local_bundle_revision !== undefined
             ? { local_bundle_revision: body.local_bundle_revision }
             : {}),

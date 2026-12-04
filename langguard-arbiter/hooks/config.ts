@@ -1,7 +1,7 @@
 import type { PluginOptions } from 'claude-code'
 import type { ArbiterHealthReason, ArbiterMode } from '../types'
 
-export const MOD_VERSION = '1.50.2'
+export const MOD_VERSION = '1.50.4'
 
 export type ApiKey = { readonly header: () => string; readonly toJSON: () => '[redacted]' }
 
@@ -10,6 +10,8 @@ export type ArbiterConfig = {
   readonly hostText: string | null
   readonly key: ApiKey | null
   readonly mode: ArbiterMode
+  /** True turns the native tool gate off (the plugin option `native_auto_allow`). */
+  readonly nativeAutoAllow: boolean
   readonly version: string
 }
 
@@ -63,7 +65,7 @@ function typedHostOf(raw: unknown): string | null {
 
 export function parseOptions(options: PluginOptions | null | undefined): { config: ArbiterConfig; reasons: ArbiterHealthReason[] } {
   const given: PluginOptions = options ?? {}
-  const { host: rawHost, api_token: rawKey, enforcement_mode: rawMode } = given
+  const { host: rawHost, api_token: rawKey, enforcement_mode: rawMode, native_auto_allow: rawNative } = given
   const host = parseHost(rawHost)
   const key = parseKey(rawKey)
   const { mode, reasons: modeReasons } = parseMode(rawMode)
@@ -79,6 +81,7 @@ export function parseOptions(options: PluginOptions | null | undefined): { confi
       hostText: 'reason' in host ? typedHostOf(rawHost) : null,
       key,
       mode,
+      nativeAutoAllow: rawNative === true || rawNative === 'true',
       version: MOD_VERSION,
     },
     reasons,

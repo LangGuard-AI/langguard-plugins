@@ -1,6 +1,6 @@
 {
   "name": "langguard-arbiter",
-  "version": "1.50.2",
+  "version": "1.50.4",
   "description": "LangGuard checks MCP tool calls against your organization's policies.",
   "author": { "name": "LangGuard", "url": "https://langguard.ai" },
   "homepage": "https://langguard.ai/arbiter",
@@ -25,6 +25,12 @@
       "description": "cooperative: when LangGuard cannot check a call, it asks you first. strict: when LangGuard cannot check a call, it blocks the call.",
       "options": ["cooperative", "strict"],
       "default": "cooperative"
+    },
+    "native_auto_allow": {
+      "type": "boolean",
+      "title": "Skip the shell command check",
+      "description": "LangGuard blocks a shell command that is on its short list of catastrophic commands, for example rm -rf / and git push --force. Turn this on to skip that check.",
+      "default": false
     }
   }
 }
