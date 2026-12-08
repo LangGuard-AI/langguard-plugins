@@ -22,6 +22,7 @@ export type HeartbeatFacts = {
   readonly engineVersion: string
   readonly tier: string
   readonly bundleRevision: string | null
+  readonly hostname: string | null
   readonly at: number
 }
 
@@ -29,10 +30,20 @@ export type HeartbeatFacts = {
 export const daemonVersionOf = (facts: Pick<HeartbeatFacts, 'modVersion' | 'engineVersion' | 'tier'>): string =>
   `mod-${facts.modVersion} claude-${facts.engineVersion} tier-${facts.tier}`.slice(0, DAEMON_VERSION_MAX)
 
+// One name of at most 255 characters, the width of arbiter_instances.hostname: a longer one would fail the server's write of the beat.
+const HOSTNAME = /^\S{1,255}$/
+
+// The output of `hostname`, as the daemon sends os.hostname(). The FleetDM sync joins a Fleet host to the mod by this name.
+export const hostnameOf = (text: string | null): string | null => {
+  const name = (text ?? '').trim()
+  return HOSTNAME.test(name) ? name : null
+}
+
 export function heartbeatBody(facts: HeartbeatFacts) {
   return {
     install_id: facts.installId,
     daemon_version: daemonVersionOf(facts),
+    ...(facts.hostname !== null ? { hostname: facts.hostname } : {}),
     owner_harness: HARNESS,
     enforcement_mode: facts.mode,
     ...(facts.bundleRevision !== null ? { bundle_revision: facts.bundleRevision } : {}),

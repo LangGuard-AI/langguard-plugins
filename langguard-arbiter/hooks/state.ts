@@ -8,6 +8,7 @@ import {
   FIRST_BEAT_MS,
   ackCommand,
   handledOf,
+  hostnameOf,
   nextBeatDelay,
   rememberCommand,
   sendHeartbeat,
@@ -101,6 +102,14 @@ async function userIdOfSession($: EngineInterface): Promise<string | null> {
   if (osUser !== null) return osUser
   return userIdOf(await $.env.get('USER').catch(() => undefined))
 }
+
+// The mod has no node:os, so the heartbeat's host name comes from `hostname` (macOS, Windows and most Linux). Null on a surface with no $.process.
+// shortcut: a Linux with no hostname binary sends no name and its host does not link in the FleetDM sync; add `uname -n` if such hosts matter.
+async function hostnameOfSession($: EngineInterface): Promise<string | null> {
+  return hostnameOf(await outputOf($.process.run(['hostname'], { timeoutMs: IDENTITY_RUN_MS })))
+}
+
+let hostname: string | null = null
 
 let health: ArbiterHealth | null = null
 
@@ -497,6 +506,7 @@ async function heartbeatTick($: EngineInterface): Promise<void> {
       engineVersion: health?.engineVersion ?? 'unknown',
       tier: posture.tier,
       bundleRevision: posture.revision,
+      hostname,
       at: Date.now(),
     })
     for (const command of commands ?? []) await handleCommand($, ctx, command)
@@ -597,6 +607,13 @@ export const startSession: Hook<'session.start'> = async ($, e, next) => {
     desktopAskFallback: await desktopFallback($, e.surface),
     userId: await within($, userIdOfSession($).catch(() => null), null, IDENTITY_WAIT_MS),
   }
+  // Not awaited: only the heartbeat reads it. A beat sent before it lands has no name, and the server keeps the stored one.
+  void hostnameOfSession($).then(
+    name => {
+      hostname = name
+    },
+    () => undefined,
+  )
   const { config } = loadedOptions()
   const install = installOf(await policyOf($))
   posture = { ...posture, tier: install.tier, hostSource: install.hostSource, managedModsOnly: install.managedModsOnly }
