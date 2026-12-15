@@ -180,8 +180,7 @@ Same plugin name, same muscle memory as the Claude Code install.
 
 ## Requirements
 
-- **Codex CLI v0.124.0+** (stable hooks with MCP tool-call coverage; the plugin
-  system itself needs v0.117.0+)
+- **Codex CLI 0.177.4 or later** (the oldest version that the tests cover)
 - **Node.js on your PATH** (the hooks and daemon run under Node)
 
 ## Install
@@ -200,8 +199,9 @@ Then **trust the hooks** — Codex skips plugin-bundled hooks until you review t
 /hooks    →  review and trust the LangGuard Arbiter hooks
 ```
 
-Trust is pinned to the hook code's hash, so after a plugin update Codex will
-re-prompt and you must re-trust via `/hooks`.
+**Update.** After each plugin update, Codex asks you to trust the hooks again.
+Open `/hooks` and trust the LangGuard Arbiter hooks. Until you do, Codex does
+not run them.
 
 ## Configure
 
@@ -304,6 +304,11 @@ item): whether Cursor's repo-backed indexer accepts a multi-plugin repo where on
 `langguard-arbiter-cursor/` carries a `.cursor-plugin/` manifest — if it does not,
 the contingency is mirroring that directory to a dedicated repo; the plugin contents
 are unchanged either way.*
+
+**Update.** If you installed the plugin by copying the `langguard-arbiter-cursor/`
+folder, the copy does not update by itself. After each update, copy the folder of
+the new release again. Copies from earlier releases use an older path variable in
+the hook commands. Copy the folder again to get the fixed hook paths.
 
 ## Configure
 
