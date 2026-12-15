@@ -26698,7 +26698,6 @@ var require_utf8 = __commonJS({
   "node_modules/protobufjs/src/util/utf8.js"(exports) {
     "use strict";
     var utf8 = exports;
-    var replacementChar = "\uFFFD";
     var looseDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
     var strictDecoder;
     var TEXT_DECODER_MIN_LENGTH = 64;
@@ -26723,30 +26722,6 @@ var require_utf8 = __commonJS({
       }
       return len;
     };
-    function utf8_read_js(buffer, start, end, str3) {
-      for (var i = start; i < end; ) {
-        var t = buffer[i++];
-        if (t <= 127) {
-          str3 += String.fromCharCode(t);
-        } else if (t >= 192 && t < 224) {
-          var c2 = (t & 31) << 6 | buffer[i++] & 63;
-          str3 += c2 >= 128 ? String.fromCharCode(c2) : replacementChar;
-        } else if (t >= 224 && t < 240) {
-          var c3 = (t & 15) << 12 | (buffer[i++] & 63) << 6 | buffer[i++] & 63;
-          str3 += c3 >= 2048 ? String.fromCharCode(c3) : replacementChar;
-        } else if (t >= 240) {
-          var t2 = (t & 7) << 18 | (buffer[i++] & 63) << 12 | (buffer[i++] & 63) << 6 | buffer[i++] & 63;
-          if (t2 < 65536 || t2 > 1114111)
-            str3 += replacementChar;
-          else {
-            t2 -= 65536;
-            str3 += String.fromCharCode(55296 + (t2 >> 10));
-            str3 += String.fromCharCode(56320 + (t2 & 1023));
-          }
-        }
-      }
-      return str3;
-    }
     function utf8_read_decoder(decoder, buffer, start, end) {
       var source = start === 0 && end === buffer.length ? buffer : buffer.subarray(start, end);
       return decoder.decode(source);
@@ -26767,13 +26742,13 @@ var require_utf8 = __commonJS({
         c7 = buffer[i + 6];
         c8 = buffer[i + 7];
         if ((c1 | c2 | c3 | c4 | c5 | c6 | c7 | c8) & 128)
-          return utf8_read_js(buffer, i, end, str3);
+          return str3 + utf8_read_decoder(looseDecoder, buffer, i, end);
         str3 += String.fromCharCode(c1, c2, c3, c4, c5, c6, c7, c8);
       }
       for (; i < end; ++i) {
         c1 = buffer[i];
         if (c1 & 128)
-          return utf8_read_js(buffer, i, end, str3);
+          return str3 + utf8_read_decoder(looseDecoder, buffer, i, end);
         str3 += String.fromCharCode(c1);
       }
       return str3;
@@ -28158,10 +28133,11 @@ var require_writer = __commonJS({
     var utf8 = util.utf8;
     function Writer() {
       this.pos = 0;
-      this.buf = this.constructor.alloc(64);
+      this.buf = this.constructor.alloc(Writer.initialBufferSize);
       this.view = null;
       this.states = null;
     }
+    Writer.initialBufferSize = 128;
     Object.defineProperty(Writer.prototype, "len", {
       configurable: true,
       enumerable: true,
@@ -28669,7 +28645,25 @@ var require_reader = __commonJS({
     Reader.prototype.raw = function read_raw(start, end) {
       return this.buf.subarray(start, end);
     };
+    function readVarint32NearEnd(reader) {
+      var value = 0;
+      for (var i = 0; i < 4; ++i) {
+        if (reader.pos >= reader.len)
+          throw indexOutOfRange(reader);
+        var b = reader.buf[reader.pos++];
+        value = (value | (b & 127) << i * 7) >>> 0;
+        if (b < 128)
+          return value;
+      }
+      throw indexOutOfRange(reader);
+    }
     Reader.prototype.uint32 = function read_uint32() {
+      if (this.len - this.pos < 5) {
+        if (this.pos >= this.len)
+          throw indexOutOfRange(this);
+        if (this.buf[this.pos] >= 128)
+          return readVarint32NearEnd(this);
+      }
       var buf = this.buf, pos = this.pos, value = (buf[pos] & 127) >>> 0;
       if (buf[pos++] < 128) {
         this.pos = pos;
@@ -28709,6 +28703,12 @@ var require_reader = __commonJS({
       throw Error("invalid varint encoding");
     };
     Reader.prototype.tag = function read_tag() {
+      if (this.len - this.pos < 5) {
+        if (this.pos >= this.len)
+          throw indexOutOfRange(this);
+        if (this.buf[this.pos] >= 128)
+          return readVarint32NearEnd(this);
+      }
       var buf = this.buf, pos = this.pos, value = (buf[pos] & 127) >>> 0;
       if (buf[pos++] < 128) {
         this.pos = pos;
@@ -28736,6 +28736,38 @@ var require_reader = __commonJS({
       }
       this.pos = pos + 1;
       throw Error("invalid tag encoding");
+    };
+    Reader.prototype.size = function read_size() {
+      if (this.len - this.pos < 5) {
+        if (this.pos >= this.len)
+          throw indexOutOfRange(this);
+        if (this.buf[this.pos] >= 128)
+          return readVarint32NearEnd(this);
+      }
+      var buf = this.buf, pos = this.pos, value = (buf[pos] & 127) >>> 0;
+      if (buf[pos++] < 128) {
+        this.pos = pos;
+        return value;
+      }
+      value = (value | (buf[pos] & 127) << 7) >>> 0;
+      if (buf[pos++] < 128) {
+        this.pos = pos;
+        return value;
+      }
+      value = (value | (buf[pos] & 127) << 14) >>> 0;
+      if (buf[pos++] < 128) {
+        this.pos = pos;
+        return value;
+      }
+      value = (value | (buf[pos] & 127) << 21) >>> 0;
+      if (buf[pos++] < 128) {
+        this.pos = pos;
+        return value;
+      }
+      this.pos = pos + 1;
+      if (buf[pos] > 7)
+        throw Error("invalid length encoding");
+      return (value | buf[pos] << 28) >>> 0;
     };
     Reader.prototype.int32 = function read_int32() {
       return this.uint32() | 0;
@@ -28832,30 +28864,73 @@ var require_reader = __commonJS({
     };
     Reader.prototype.uint32s = function read_uint32s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
-      while (this.pos < end)
-        array2.push(this.uint32());
+      var end = this.size() + this.pos, len = this.len, buf = this.buf, pos = this.pos, value;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
+      while (pos < end) {
+        value = buf[pos++];
+        if (value < 128)
+          array2.push(value);
+        else {
+          this.pos = pos - 1;
+          array2.push(this.uint32());
+          pos = this.pos;
+        }
+      }
+      this.pos = pos;
+      if (pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.int32s = function read_int32s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
-      while (this.pos < end)
-        array2.push(this.int32());
+      var end = this.size() + this.pos, len = this.len, buf = this.buf, pos = this.pos, value;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
+      while (pos < end) {
+        value = buf[pos++];
+        if (value < 128)
+          array2.push(value);
+        else {
+          this.pos = pos - 1;
+          array2.push(this.int32());
+          pos = this.pos;
+        }
+      }
+      this.pos = pos;
+      if (pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.sint32s = function read_sint32s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
+      var end = this.size() + this.pos, len = this.len;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
       while (this.pos < end)
         array2.push(this.sint32());
+      if (this.pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.bools = function read_bools(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
-      while (this.pos < end)
-        array2.push(this.bool());
+      var end = this.size() + this.pos, len = this.len, buf = this.buf, pos = this.pos, value;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
+      while (pos < end) {
+        value = buf[pos++];
+        if (value < 128)
+          array2.push(value !== 0);
+        else {
+          this.pos = pos - 1;
+          array2.push(this.bool());
+          pos = this.pos;
+        }
+      }
+      this.pos = pos;
+      if (pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     var VIEW_THRESHOLD_FLOAT = 8;
@@ -28869,7 +28944,7 @@ var require_reader = __commonJS({
     }
     Reader.prototype.fixed32s = function read_fixed32s(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len;
+      var len = this.size(), end = this.pos + len;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 2, i = array2.length, pos = this.pos;
       array2.length = i + count;
@@ -28886,7 +28961,7 @@ var require_reader = __commonJS({
     };
     Reader.prototype.sfixed32s = function read_sfixed32s(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len;
+      var len = this.size(), end = this.pos + len;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 2, i = array2.length, pos = this.pos;
       array2.length = i + count;
@@ -28903,7 +28978,7 @@ var require_reader = __commonJS({
     };
     Reader.prototype.floats = function read_floats(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len;
+      var len = this.size(), end = this.pos + len;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 2, i = array2.length, pos = this.pos;
       array2.length = i + count;
@@ -28920,7 +28995,7 @@ var require_reader = __commonJS({
     };
     Reader.prototype.doubles = function read_doubles(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len;
+      var len = this.size(), end = this.pos + len;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 3, i = array2.length, pos = this.pos;
       array2.length = i + count;
@@ -28937,28 +29012,40 @@ var require_reader = __commonJS({
     };
     Reader.prototype.uint64s = function read_uint64s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
+      var end = this.size() + this.pos, len = this.len;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
       while (this.pos < end)
         array2.push(this.uint64());
+      if (this.pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.int64s = function read_int64s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
+      var end = this.size() + this.pos, len = this.len;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
       while (this.pos < end)
         array2.push(this.int64());
+      if (this.pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.sint64s = function read_sint64s(array2) {
       if (array2 === void 0) array2 = [];
-      var end = this.uint32() + this.pos;
+      var end = this.size() + this.pos, len = this.len;
+      if (end > len) throw indexOutOfRange(this, end - this.pos);
+      this.len = end;
       while (this.pos < end)
         array2.push(this.sint64());
+      if (this.pos !== end) throw RangeError("index out of range");
+      this.len = len;
       return array2;
     };
     Reader.prototype.fixed64s = function read_fixed64s(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len, i = array2.length;
+      var len = this.size(), end = this.pos + len, i = array2.length;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 3;
       array2.length = i + count;
@@ -28969,7 +29056,7 @@ var require_reader = __commonJS({
     };
     Reader.prototype.sfixed64s = function read_sfixed64s(array2) {
       if (array2 === void 0) array2 = [];
-      var len = this.uint32(), end = this.pos + len, i = array2.length;
+      var len = this.size(), end = this.pos + len, i = array2.length;
       if (end > this.len) throw indexOutOfRange(this, len);
       var count = len >>> 3;
       array2.length = i + count;
@@ -28979,21 +29066,21 @@ var require_reader = __commonJS({
       return array2;
     };
     Reader.prototype.bytes = function read_bytes() {
-      var length = this.uint32(), start = this.pos, end = this.pos + length;
+      var length = this.size(), start = this.pos, end = this.pos + length;
       if (end > this.len)
         throw indexOutOfRange(this, length);
       this.pos = end;
       return this.raw(start, end);
     };
     Reader.prototype.string = function read_string() {
-      var length = this.uint32(), start = this.pos, end = this.pos + length;
+      var length = this.size(), start = this.pos, end = this.pos + length;
       if (end > this.len)
         throw indexOutOfRange(this, length);
       this.pos = end;
       return utf8.read(this.buf, start, end);
     };
     Reader.prototype.stringVerify = function read_string_verify() {
-      var length = this.uint32(), start = this.pos, end = this.pos + length;
+      var length = this.size(), start = this.pos, end = this.pos + length;
       if (end > this.len)
         throw indexOutOfRange(this, length);
       this.pos = end;
@@ -29028,7 +29115,7 @@ var require_reader = __commonJS({
           this.skip(8);
           break;
         case 2:
-          this.skip(this.uint32());
+          this.skip(this.size());
           break;
         case 3:
           while (true) {
@@ -29109,7 +29196,7 @@ var require_reader_buffer = __commonJS({
       return this._slice.call(this.buf, start, end);
     };
     BufferReader.prototype.string = function read_string_buffer() {
-      var len = this.uint32(), start = this.pos, end = this.pos + len;
+      var len = this.size(), start = this.pos, end = this.pos + len;
       if (end > this.len)
         throw RangeError("index out of range: " + this.pos + " + " + len + " > " + this.len);
       this.pos = end;
@@ -29290,7 +29377,8 @@ var require_codegen = __commonJS({
           switch ($1) {
             case "d":
             case "f":
-              return String(Number(value));
+              value = Number(value);
+              return Object.is(value, -0) ? "-0" : String(value);
             case "i":
               return String(Math.floor(value));
             case "j":
@@ -30130,7 +30218,7 @@ var require_decoder = __commonJS({
         if (pfield.resolvedType instanceof Enum || !pfield.repeated && !pfield.map && !pfield.hasPresence)
           needsValueVar = true;
       }
-      var gen = util.codegen(["r", "l", "z", "q", "g"])("if(!(r instanceof Reader))")("r=Reader.create(r)")("if(q===undefined)q=0")("if(q>Reader.recursionLimit)")('throw Error("max depth exceeded")')("var c=l===undefined?r.len:r.pos+l,m=g||new C" + (hasMapField ? ",k,v" : needsValueVar ? ",v" : ""))("while(r.pos<c){")("var s=r.pos")("var t=r.tag()")("if(t===z){")("z=undefined")("break")("}");
+      var gen = util.codegen(["r", "l", "z", "q", "g"])("if(!(r instanceof Reader))")("r=Reader.create(r)")("if(q===undefined)q=0")("if(q>Reader.recursionLimit)")('throw Error("max depth exceeded")')("var c,m" + (hasMapField ? ",k,v" : needsValueVar ? ",v" : ""))("if(l===undefined)")("c=r.len")("else{")("c=r.pos+l")("if(c>r.len)")('throw RangeError("index out of range")')("l=r.len")("r.len=c")("}")("m=g||new C")("while(r.pos<c){")("var s=r.pos")("var t=r.tag()")("if(t===z){")("z=undefined")("break")("}");
       if (mtype.fieldsArray.length) gen("var u=t&7")("switch(t>>>=3){");
       for (i = 0; i < /* initializes */
       mtype.fieldsArray.length; ++i) {
@@ -30138,16 +30226,17 @@ var require_decoder = __commonJS({
         if (field.map) {
           gen("case %i:{", field.id)("if(u!==2)")("break");
           if (!closed) gen("if(%s===util.emptyObject)", ref)("%s={}", ref);
-          gen("var c2=r.uint32()+r.pos");
+          gen("var c2=r.size()+r.pos")("if(c2>r.len)")('throw RangeError("index out of range")')("r.len=c2");
           if (types2.defaults[field.keyType] !== void 0) gen("k=%j", types2.defaults[field.keyType]);
           else gen("k=null");
           if (types2.long[type2] !== void 0) gen("v=util.Long?util.Long.fromNumber(0,%j):0", type2 === "uint64" || type2 === "fixed64");
           else if (types2.defaults[type2] !== void 0) gen("v=%j", types2.defaults[type2]);
           else gen("v=null");
           gen("while(r.pos<c2){")("var t2=r.tag()")("u=t2&7")("switch(t2>>>=3){")("case 1:")("if(u!==%i)", types2.mapKey[field.keyType])("break")("k=r.%s()", field.keyType === "string" ? stringMethod(field) : field.keyType)("continue")("case 2:")("if(u!==%i)", types2.basic[type2] === void 0 ? 2 : types2.basic[type2])("break");
-          if (types2.basic[type2] === void 0) gen("v=types[%i].decode(r,r.uint32(),undefined,q+1,v)", i);
+          if (types2.basic[type2] === void 0) gen("v=types[%i].decode(r,r.size(),undefined,q+1,v)", i);
           else gen("v=r.%s()", type2 === "string" ? stringMethod(field) : type2);
           gen("continue")("}")("r.skipType(u,q,t2)")("}");
+          gen("if(r.pos!==c2)")('throw RangeError("index out of range")')("r.len=c");
           if (closed) {
             gen("if(types[%i].valuesById[v]===undefined){", i);
             genPreserveUnknown(gen, "r.raw(s,r.pos)")("continue")("}")("if(%s===util.emptyObject)", ref)("%s={}", ref);
@@ -30163,8 +30252,9 @@ var require_decoder = __commonJS({
           if (types2.packed[type2] !== void 0) {
             gen("if(u===2){");
             if (closed) {
-              gen("var c2=r.uint32()+r.pos")("while(r.pos<c2){")("s=r.pos")("v=r.%s()", type2)("if(types[%i].valuesById[v]!==undefined){", i)("if(!(%s&&%s.length))", ref, ref)("%s=[]", ref)("%s.push(v)", ref)("}else");
+              gen("var c2=r.size()+r.pos")("if(c2>r.len)")('throw RangeError("index out of range")')("r.len=c2")("while(r.pos<c2){")("s=r.pos")("v=r.%s()", type2)("if(types[%i].valuesById[v]!==undefined){", i)("if(!(%s&&%s.length))", ref, ref)("%s=[]", ref)("%s.push(v)", ref)("}else");
               genPreserveUnknown(gen, "util.rawField(" + field.id + ",0,r.raw(s,r.pos))")("}");
+              gen("if(r.pos!==c2)")('throw RangeError("index out of range")')("r.len=c");
             } else gen("if(!(%s&&%s.length))", ref, ref)("%s=[]", ref)("r.%ss(%s)", type2, ref);
             gen("continue")("}");
           }
@@ -30172,7 +30262,7 @@ var require_decoder = __commonJS({
           if (!closed) gen("if(!(%s&&%s.length))", ref, ref)("%s=[]", ref);
           if (types2.basic[type2] === void 0) {
             if (field.delimited) gen("%s.push(types[%i].decode(r,undefined,%i,q+1))", ref, i, field.id * 8 + 4);
-            else gen("%s.push(types[%i].decode(r,r.uint32(),undefined,q+1))", ref, i);
+            else gen("%s.push(types[%i].decode(r,r.size(),undefined,q+1))", ref, i);
           } else if (closed) {
             gen("v=r.%s()", type2)("if(types[%i].valuesById[v]!==undefined){", i)("if(!(%s&&%s.length))", ref, ref)("%s=[]", ref)("%s.push(v)", ref)("}else");
             genPreserveUnknown(gen, "r.raw(s,r.pos)");
@@ -30180,7 +30270,7 @@ var require_decoder = __commonJS({
         } else if (types2.basic[type2] === void 0) {
           gen("case %i:{", field.id)("if(u!==%i)", field.delimited ? 3 : 2)("break");
           if (field.delimited) gen("%s=types[%i].decode(r,undefined,%i,q+1,%s)", ref, i, field.id * 8 + 4, ref);
-          else gen("%s=types[%i].decode(r,r.uint32(),undefined,q+1,%s)", ref, i, ref);
+          else gen("%s=types[%i].decode(r,r.size(),undefined,q+1,%s)", ref, i, ref);
         } else if (field.hasPresence) {
           gen("case %i:{", field.id)("if(u!==%i)", types2.basic[type2])("break");
           if (closed) {
@@ -30209,7 +30299,7 @@ var require_decoder = __commonJS({
       }
       if (i) gen("}");
       gen("r.skipType(%s,q,t)", i ? "u" : "t&7");
-      genPreserveUnknown(gen, "r.raw(s,r.pos)")("}")("if(z!==undefined)")('throw Error("missing end group")');
+      genPreserveUnknown(gen, "r.raw(s,r.pos)")("}")("if(l!==undefined){")("if(r.pos!==c)")('throw RangeError("index out of range")')("r.len=l")("}")("if(z!==undefined)")('throw Error("missing end group")');
       for (i = 0; i < mtype._fieldsArray.length; ++i) {
         var rfield = mtype._fieldsArray[i];
         if (rfield.required) gen("if(!Object.hasOwnProperty.call(m,%j))", rfield.name)("throw util.ProtocolError(%j,{instance:m})", missing(rfield));
@@ -30501,7 +30591,8 @@ var require_converter = __commonJS({
           else if (field.bytes) {
             var arrayDefault = Array.prototype.slice.call(field.typeDefault);
             gen("if(o.bytes===String)d%s=%j", prop, util.base64.encode(field.typeDefault, 0, field.typeDefault.length))("else{")("d%s=%j", prop, arrayDefault)("if(o.bytes!==Array)d%s=util.newBuffer(d%s)", prop, prop)("}");
-          } else gen("d%s=%j", prop, field.typeDefault);
+          } else if ((field.type === "double" || field.type === "float") && typeof field.typeDefault === "number" && (!isFinite(field.typeDefault) || Object.is(field.typeDefault, -0))) gen("d%s=%f", prop, field.typeDefault)("if(o.json&&!isFinite(d%s))d%s=String(d%s)", prop, prop, prop);
+          else gen("d%s=%j", prop, field.typeDefault);
         }
         gen("}");
       }
@@ -30562,6 +30653,10 @@ var require_wrappers = __commonJS({
     var util = require_minimal();
     wrappers[".google.protobuf.Any"] = {
       fromObject: function(object2, depth) {
+        if (depth === void 0)
+          depth = 0;
+        if (depth > util.recursionLimit)
+          throw Error("max depth exceeded");
         if (object2 && object2["@type"]) {
           var name = object2["@type"].substring(object2["@type"].lastIndexOf("/") + 1);
           var type2 = this.lookup(name, [this.constructor]);
@@ -30572,7 +30667,7 @@ var require_wrappers = __commonJS({
             }
             return this.create({
               type_url,
-              value: type2.encode(type2.fromObject(object2, depth === void 0 ? 1 : depth + 1)).finish()
+              value: type2.encode(type2.fromObject(object2, depth + 1)).finish()
             });
           }
         }
@@ -30646,6 +30741,7 @@ var require_type = __commonJS({
       this.extensions = void 0;
       this.reserved = void 0;
       this.group = void 0;
+      this.visibility = void 0;
       this._fieldsById = null;
       this._fieldsArray = null;
       this._oneofsArray = null;
@@ -30785,6 +30881,8 @@ var require_type = __commonJS({
         type2.reserved = json3.reserved;
       if (json3.group)
         type2.group = true;
+      if (json3.visibility)
+        type2.visibility = json3.visibility;
       if (json3.comment)
         type2.comment = json3.comment;
       if (json3.edition)
@@ -30812,6 +30910,8 @@ var require_type = __commonJS({
         this.reserved && this.reserved.length ? this.reserved : void 0,
         "group",
         this.group || void 0,
+        "visibility",
+        this.visibility,
         "nested",
         inherited && inherited.nested || void 0,
         "comment",
@@ -30970,7 +31070,7 @@ var require_type = __commonJS({
     Type2.prototype.decodeDelimited = function decodeDelimited(reader) {
       if (!(reader instanceof Reader))
         reader = Reader.create(reader);
-      return this.decode(reader, reader.uint32());
+      return this.decode(reader, reader.size());
     };
     Type2.prototype.verify = function verify_setup(message) {
       return this.setup().verify.apply(this, arguments);
@@ -31739,9 +31839,12 @@ var require_field = __commonJS({
           this.options = void 0;
       }
       if (this.long) {
-        this.typeDefault = util.Long.fromNumber(this.typeDefault, this.type === "uint64" || this.type === "fixed64");
+        var unsigned = this.type === "uint64" || this.type === "fixed64";
+        this.typeDefault = typeof this.typeDefault === "string" ? util.Long.fromString(this.typeDefault, unsigned) : util.Long.fromNumber(this.typeDefault, unsigned);
         if (Object.freeze)
           Object.freeze(this.typeDefault);
+      } else if (types2.long[this.type] !== void 0 && typeof this.typeDefault === "string") {
+        this.typeDefault = parseInt(this.typeDefault, 10);
       } else if (this.bytes && typeof this.typeDefault === "string") {
         var buf;
         if (util.base64.test(this.typeDefault))
@@ -31928,10 +32031,11 @@ var require_object = __commonJS({
     var OneOf = require_oneof();
     var util = require_util7();
     var Root;
-    var editions2024Defaults = { enum_type: "OPEN", field_presence: "EXPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE2024", default_symbol_visibility: "EXPORT_TOP_LEVEL" };
-    var editions2023Defaults = { enum_type: "OPEN", field_presence: "EXPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE_LEGACY", default_symbol_visibility: "EXPORT_ALL" };
     var proto2Defaults = { enum_type: "CLOSED", field_presence: "EXPLICIT", json_format: "LEGACY_BEST_EFFORT", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "EXPANDED", utf8_validation: "NONE", enforce_naming_style: "STYLE_LEGACY", default_symbol_visibility: "EXPORT_ALL" };
     var proto3Defaults = { enum_type: "OPEN", field_presence: "IMPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE_LEGACY", default_symbol_visibility: "EXPORT_ALL" };
+    var editions2023Defaults = { enum_type: "OPEN", field_presence: "EXPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE_LEGACY", default_symbol_visibility: "EXPORT_ALL" };
+    var editions2024Defaults = { enum_type: "OPEN", field_presence: "EXPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE2024", default_symbol_visibility: "EXPORT_TOP_LEVEL" };
+    var editions2026Defaults = { enum_type: "OPEN", field_presence: "EXPLICIT", json_format: "ALLOW", message_encoding: "LENGTH_PREFIXED", repeated_field_encoding: "PACKED", utf8_validation: "VERIFY", enforce_naming_style: "STYLE2026", default_symbol_visibility: "STRICT", enforce_proto_limits: "PROTO_LIMITS2026" };
     function ReflectionObject(name, options) {
       if (!util.isString(name))
         throw TypeError("name must be a string");
@@ -32033,6 +32137,8 @@ var require_object = __commonJS({
           defaults = Object.assign({}, editions2023Defaults);
         } else if (edition === "2024") {
           defaults = Object.assign({}, editions2024Defaults);
+        } else if (edition === "2026") {
+          defaults = Object.assign({}, editions2026Defaults);
         } else {
           throw new Error("Unknown edition: " + edition);
         }
@@ -32161,10 +32267,14 @@ var require_enum = __commonJS({
       this.valuesOptions = valuesOptions;
       this._valuesFeatures = {};
       this.reserved = void 0;
+      this.visibility = void 0;
       if (values) {
         for (var keys = Object.keys(values), i = 0; i < keys.length; ++i)
-          if (keys[i] !== "__proto__" && typeof values[keys[i]] === "number")
-            this.valuesById[this.values[keys[i]] = values[keys[i]]] = keys[i];
+          if (keys[i] !== "__proto__" && typeof values[keys[i]] === "number") {
+            this.values[keys[i]] = values[keys[i]];
+            if (this.valuesById[values[keys[i]]] === void 0)
+              this.valuesById[values[keys[i]]] = keys[i];
+          }
       }
     }
     Enum.prototype._resolveFeatures = function _resolveFeatures(edition) {
@@ -32179,6 +32289,8 @@ var require_enum = __commonJS({
     Enum.fromJSON = function fromJSON(name, json3) {
       var enm = new Enum(name, json3.values, json3.options, json3.comment, json3.comments, json3.valuesOptions);
       enm.reserved = json3.reserved;
+      if (json3.visibility)
+        enm.visibility = json3.visibility;
       if (json3.edition)
         enm._edition = json3.edition;
       enm._defaultEdition = "proto3";
@@ -32197,6 +32309,8 @@ var require_enum = __commonJS({
         this.values,
         "reserved",
         this.reserved && this.reserved.length ? this.reserved : void 0,
+        "visibility",
+        this.visibility,
         "comment",
         keepComments ? this.comment : void 0,
         "comments",
@@ -32370,15 +32484,26 @@ var require_tokenize = __commonJS({
     var setCommentAltRe = /^\s*\*?\/*/;
     var setCommentSplitRe = /\n/g;
     var whitespaceRe = /\s/;
-    var unescapeRe = /\\(.?)/g;
+    var unescapeRe = /\\([0-7]{1,3}|[xX][0-9a-fA-F]{1,2}|.?)/g;
     var unescapeMap = {
-      "0": "\0",
+      "a": "\x07",
+      "b": "\b",
+      "f": "\f",
       "r": "\r",
       "n": "\n",
-      "t": "	"
+      "t": "	",
+      "v": "\v",
+      "?": "?",
+      "'": "'",
+      '"': '"'
     };
     function unescape(str3) {
       return str3.replace(unescapeRe, function($0, $1) {
+        var first = $1.charAt(0);
+        if (first >= "0" && first <= "7")
+          return String.fromCharCode(parseInt($1, 8) & 255);
+        if (first === "x" || first === "X")
+          return String.fromCharCode(parseInt($1.substring(1), 16));
         switch ($1) {
           case "\\":
           case "":
@@ -32634,6 +32759,8 @@ var require_parse2 = __commonJS({
     var base16NegRe = /^-?0[x][0-9a-fA-F]+$/;
     var base8Re = /^0[0-7]+$/;
     var base8NegRe = /^-?0[0-7]+$/;
+    var integerTypeRe = /^(?:u?int|sint|s?fixed)(?:32|64)$/;
+    var unsignedTypeRe = /^(?:uint|fixed)(?:32|64)$/;
     var numberRe = util.patterns.numberRe;
     var nameRe = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
     var typeRefRe = util.patterns.typeRefRe;
@@ -32764,7 +32891,7 @@ var require_parse2 = __commonJS({
           case "NaN":
             return NaN;
           case "0":
-            return 0;
+            return sign * 0;
         }
         if (base10Re.test(token2))
           return sign * parseInt(token2, 10);
@@ -32776,27 +32903,32 @@ var require_parse2 = __commonJS({
           return sign * parseFloat(token2);
         throw illegal(token2, "number", insideTryCatch);
       }
-      function parseId(token2, acceptNegative, max) {
-        if (token2 === null) {
+      function parseInteger(token2, acceptNegative, name) {
+        if (token2 === null)
           throw illegal(token2, "end of input");
-        }
+        if (!acceptNegative && token2.charAt(0) === "-")
+          throw illegal(token2, name || "integer");
+        if (token2 === "0" || token2 === "-0")
+          return 0;
+        var value;
+        if (base10NegRe.test(token2))
+          value = parseInt(token2, 10);
+        else if (base16NegRe.test(token2))
+          value = parseInt(token2, 16);
+        else if (base8NegRe.test(token2))
+          value = parseInt(token2, 8);
+        else
+          throw illegal(token2, name || "integer");
+        return value || 0;
+      }
+      function parseId(token2, acceptNegative, max) {
         switch (token2) {
           case "max":
           case "MAX":
           case "Max":
             return max || maxFieldId;
-          case "0":
-            return 0;
         }
-        if (!acceptNegative && token2.charAt(0) === "-")
-          throw illegal(token2, "id");
-        if (base10NegRe.test(token2))
-          return parseInt(token2, 10);
-        if (base16NegRe.test(token2))
-          return parseInt(token2, 16);
-        if (base8NegRe.test(token2))
-          return parseInt(token2, 8);
-        throw illegal(token2, "id");
+        return parseInteger(token2, acceptNegative, "id");
       }
       function parsePackage() {
         if (pkg !== void 0)
@@ -32844,7 +32976,7 @@ var require_parse2 = __commonJS({
       function parseEdition() {
         skip("=");
         edition = readString();
-        const supportedEditions = ["2023", "2024"];
+        const supportedEditions = ["2023", "2024", "2026"];
         if (!supportedEditions.includes(edition))
           throw illegal(edition, "edition");
         skip(";");
@@ -32868,6 +33000,7 @@ var require_parse2 = __commonJS({
             if (edition < "2024") {
               return false;
             }
+            var visibility = token2;
             token2 = next();
             if (token2 === "export" || token2 === "local") {
               return false;
@@ -32875,7 +33008,8 @@ var require_parse2 = __commonJS({
             if (token2 !== "message" && token2 !== "enum") {
               return false;
             }
-            return parseCommon(parent, token2, depth);
+            (token2 === "message" ? parseType(parent, token2, depth + 1) : parseEnum(parent, token2)).visibility = visibility;
+            return true;
           case "service":
             parseService(parent, token2, depth + 1);
             return true;
@@ -32961,6 +33095,7 @@ var require_parse2 = __commonJS({
         if (parent === ptr) {
           topLevelObjects.push(type2);
         }
+        return type2;
       }
       function parseField(parent, rule, extend2, depth) {
         var type2 = next();
@@ -33163,6 +33298,7 @@ var require_parse2 = __commonJS({
         if (parent === ptr) {
           topLevelObjects.push(enm);
         }
+        return enm;
       }
       function parseEnumValue(token2) {
         if (!nameRe.test(token2))
@@ -33292,7 +33428,7 @@ var require_parse2 = __commonJS({
           }
           return objectResult;
         }
-        var simpleValue = readValue(true);
+        var simpleValue = name === "default" && parent instanceof Field && integerTypeRe.test(parent.type) ? parseInteger(next(), !unsignedTypeRe.test(parent.type)) : readValue(true);
         setOption(parent, name, simpleValue);
         return simpleValue;
       }
@@ -34896,6 +35032,14 @@ function currentQuarantineAnswer() {
 }
 
 // arbiter-core/src/daemon/server.ts
+var EXTRA_ROUTE_LIMITS = {
+  deadlineMs: 1e4,
+  maxConnections: 32,
+  headersTimeoutMs: 5e3,
+  requestTimeoutMs: 1e4,
+  checkIntervalMs: 1e3
+};
+var BUILT_IN_PATHS = /* @__PURE__ */ new Set(["/health", "/status", "/decisions", "/hook/screen", "/hook/enforce", "/hook/evidence", "/hook/verify"]);
 var IPC_LIMITS = {
   bodyLimitBytes: 4 * 1024 * 1024,
   maxConnections: 32,
@@ -34958,7 +35102,17 @@ var VALID_EVENTS = /* @__PURE__ */ new Set(["screen", "enforce", "evidence", "ve
 async function startDaemon(opts) {
   const log2 = opts.log ?? ((msg) => console.error(`[arbiter-daemon] ${msg}`));
   const handlers = /* @__PURE__ */ new Map();
+  const extraRoutes = /* @__PURE__ */ new Map();
+  for (const route of opts.extraRoutes ?? []) {
+    if (BUILT_IN_PATHS.has(route.path)) throw new TypeError(`extra route ${route.path} is a built-in route`);
+    if (extraRoutes.has(route.path)) throw new TypeError(`extra route ${route.path} is given twice`);
+    extraRoutes.set(route.path, route.handler);
+  }
+  if (extraRoutes.size > 0 && (opts.ipcAuth || opts.socketPath !== void 0 || opts.listenFd !== void 0 || opts.pipe)) {
+    throw new TypeError("extraRoutes need the TCP bearer daemon: no ipcAuth, socketPath, listenFd or pipe");
+  }
   const limits = { ...IPC_LIMITS, ...opts.ipcAuth?.limits };
+  const routeLimits = { ...EXTRA_ROUTE_LIMITS, ...opts.extraRouteLimits };
   const allowedHosts = opts.allowedHosts ?? ["localhost", "127.0.0.1", "::1"];
   const rejectOrigin = opts.rejectOrigin ?? true;
   function registerHookHandler2(event, handler) {
@@ -34971,6 +35125,20 @@ async function startDaemon(opts) {
     const url2 = req.url ?? "/";
     const method = req.method ?? "GET";
     const isHealth = method === "GET" && url2 === "/health";
+    const extraRoute = extraRoutes.get(url2.split("?", 1)[0]);
+    if (extraRoute) {
+      if (!hasAllowedHost(req, allowedHosts)) {
+        sendJson2(res, 403, { error: "Forbidden" });
+        return;
+      }
+      const deadline = setTimeout(() => {
+        log2(`extra route ${url2.split("?", 1)[0]} passed its ${routeLimits.deadlineMs}ms deadline`);
+        failClosed(res, 503, "Request timed out");
+      }, routeLimits.deadlineMs);
+      res.once("close", () => clearTimeout(deadline));
+      await extraRoute(req, res);
+      return;
+    }
     const guardApplies = rejectOrigin ? true : !isHealth && allowedHosts.length > 0;
     if (guardApplies && !isLocalRequest(req, allowedHosts, rejectOrigin)) {
       sendJson2(res, 403, { error: "Forbidden" });
@@ -35083,15 +35251,17 @@ async function startDaemon(opts) {
   const listener = (req, res) => {
     void dispatch(req, res).catch((err) => {
       log2(`dispatch error: ${String(err)}`);
-      if (!res.writableEnded) sendJson2(res, 500, { error: "Internal server error" });
+      failClosed(res, 500, "Internal server error");
     });
   };
   let port = 0;
-  const server = opts.ipcAuth ? createServer(
-    { headersTimeout: limits.headersTimeoutMs, requestTimeout: limits.requestTimeoutMs, connectionsCheckingInterval: limits.checkIntervalMs },
+  const bounds = opts.ipcAuth ? limits : extraRoutes.size > 0 ? routeLimits : void 0;
+  const server = bounds ? createServer(
+    { headersTimeout: bounds.headersTimeoutMs, requestTimeout: bounds.requestTimeoutMs, connectionsCheckingInterval: bounds.checkIntervalMs },
     listener
   ) : createServer(listener);
   if (opts.ipcAuth && opts.socketPath === void 0) server.maxConnections = limits.maxConnections;
+  if (extraRoutes.size > 0) server.maxConnections = routeLimits.maxConnections;
   let pipePath;
   let alive;
   let heartbeat;
@@ -35160,9 +35330,12 @@ async function startDaemon(opts) {
   };
 }
 function isLocalRequest(req, allowedHosts, rejectOrigin) {
-  if (rejectOrigin && req.headers["origin"] !== void 0) {
-    return false;
-  }
+  return hasNoOrigin(req, rejectOrigin) && hasAllowedHost(req, allowedHosts);
+}
+function hasNoOrigin(req, rejectOrigin) {
+  return !rejectOrigin || req.headers["origin"] === void 0;
+}
+function hasAllowedHost(req, allowedHosts) {
   const rawHost = req.headers["host"];
   if (!rawHost) return false;
   return allowedHosts.includes(normalizeHost(rawHost));
@@ -35189,6 +35362,12 @@ function sendJson2(res, statusCode, payload) {
   });
   res.end(body);
 }
+function failClosed(res, statusCode, message) {
+  if (res.writableEnded) return;
+  if (res.headersSent) res.destroy();
+  else sendJson2(res, statusCode, { error: message });
+}
+var JSON_BODY_LIMIT_BYTES = 64 * 1024;
 function refuse(req, res, statusCode, message) {
   res.setHeader("Connection", "close");
   req.removeAllListeners("data");
@@ -35314,6 +35493,7 @@ import {
   writeSync as writeSync4,
   closeSync as closeSync4,
   fstatSync as fstatSync2,
+  fsyncSync,
   appendFileSync,
   existsSync,
   rmSync as rmSync3,
@@ -35404,6 +35584,20 @@ function assertOwnerOnly(filePath, deps = {}) {
   if (platform === "win32") return assertOwnerOnlyWindows(filePath, deps);
   return assertOwnerOnlyPosix(filePath, deps);
 }
+function syncDirectory(dir, fsync) {
+  let fd;
+  try {
+    fd = openSync4(dir, fsConstants4.O_RDONLY);
+  } catch {
+    return;
+  }
+  try {
+    fsync(fd, dir);
+  } catch {
+  } finally {
+    closeSync4(fd);
+  }
+}
 function writeOwnerOnly(filePath, data, deps = {}) {
   const platform = deps.platform ?? process.platform;
   const dir = dirname4(filePath);
@@ -35411,9 +35605,17 @@ function writeOwnerOnly(filePath, data, deps = {}) {
   if (platform === "win32") restrictDirAclWindows(dir, deps);
   const tmpDir = mkdtempSync2(join6(dir, ".arbiter-sec-tmp-"));
   const tmpFile = join6(tmpDir, basename(filePath));
+  const fsync = deps.fsync ?? fsyncSync;
   try {
-    writeFileSync3(tmpFile, data, { mode: 384 });
+    const fd = openSync4(tmpFile, fsConstants4.O_WRONLY | fsConstants4.O_CREAT | fsConstants4.O_EXCL, 384);
+    try {
+      writeFileSync3(fd, data);
+      fsync(fd, tmpFile);
+    } finally {
+      closeSync4(fd);
+    }
     renameSync3(tmpFile, filePath);
+    if (platform !== "win32") syncDirectory(dir, fsync);
   } finally {
     try {
       rmSync3(tmpDir, { recursive: true, force: true });
@@ -58383,10 +58585,10 @@ var ArbiterConfigSchema = external_exports.object({
    */
   apiKey: external_exports.string().min(1).optional(),
   /**
-   * LangGuard server host (prod SaaS or self-hosted), e.g. https://app.langguard.ai.
+   * LangGuard server host (SaaS tenant or self-hosted).
    * Env var LANGGUARD_HOST takes precedence over this field (see resolveServerHost);
-   * when neither is set the SaaS default applies. The schema deliberately validates
-   * only non-emptiness — the https-required-except-loopback law is enforced at
+   * when neither is set there is no host and the daemon does not start. The schema
+   * deliberately validates only non-emptiness — the https-required-except-loopback law is enforced at
    * use-site via assertSecureUrl (monitor-assembly), same as the Claude launcher.
    */
   host: external_exports.string().min(1).optional()
@@ -58431,11 +58633,11 @@ function mergeConfigs(global2, project) {
 }
 
 // arbiter-core/src/config/config-loader.ts
-function globalConfigPath() {
-  return process.env["ARBITER_GLOBAL_CONFIG"] ?? join7(homedir3(), ".config", "arbiter", "config.yaml");
+function globalConfigPath(env = process.env) {
+  return env["ARBITER_GLOBAL_CONFIG"] ?? join7(env["HOME"] ?? homedir3(), ".config", "arbiter", "config.yaml");
 }
-function projectConfigPath(cwd = process.cwd()) {
-  return process.env["ARBITER_PROJECT_CONFIG"] ?? join7(cwd, ".arbiter.yaml");
+function projectConfigPath(cwd = process.cwd(), env = process.env) {
+  return env["ARBITER_PROJECT_CONFIG"] ?? join7(cwd, ".arbiter.yaml");
 }
 function loadYamlFile(filePath) {
   try {
@@ -58467,9 +58669,9 @@ function applyEnvOverrides(config3, env) {
   return { ...config3, hostedClientTokens: raw };
 }
 function loadConfig(opts = {}) {
-  const gPath = opts.globalPath ?? globalConfigPath();
-  const pPath = opts.projectPath ?? projectConfigPath();
   const env = opts.env ?? process.env;
+  const gPath = opts.globalPath ?? globalConfigPath(env);
+  const pPath = opts.projectPath ?? projectConfigPath(process.cwd(), env);
   const globalRaw = loadYamlFile(gPath);
   const projectRaw = loadYamlFile(pPath);
   const globalConfig2 = globalRaw !== null ? ArbiterConfigSchema.parse(parsePartial(globalRaw)) : DEFAULT_CONFIG;
@@ -61570,7 +61772,7 @@ async function assembleMonitor(opts) {
     }
   };
   try {
-    assertSecureUrl(opts.host);
+    if (opts.host !== void 0) assertSecureUrl(opts.host);
   } catch (err) {
     const reason = `Invalid host "${opts.host}": ${String(err?.message ?? err)}`;
     log2(reason);
@@ -61732,14 +61934,10 @@ async function assembleMonitor(opts) {
     } catch {
       cachedRevision = "";
     }
-    const childEnv = {
-      ...env,
-      ARBITER_SERVER_URL: opts.host,
-      ARBITER_GRAIL_ENDPOINT: opts.host
-    };
+    const childEnv = opts.host === void 0 ? env : { ...env, ARBITER_SERVER_URL: opts.host, ARBITER_GRAIL_ENDPOINT: opts.host };
     const sessionStore = new SessionStore({ stopBlockCap: config3.stopBlockCap });
     configureIntrospect({ store: sessionStore, port, bundleRevision: cachedRevision });
-    if (opts.machineOpa && onSocket) {
+    if (opts.machineOpa && onSocket && opts.host !== void 0) {
       machineOpa = deps.makeMachineOpa({
         host: opts.host,
         token: opts.apiToken,
@@ -61775,26 +61973,31 @@ async function assembleMonitor(opts) {
       bundleTenant: tenant
     });
     machineOpa?.start();
-    try {
-      bundleSync = deps.makeBundleSync({
-        serverUrl: opts.host,
-        // REMOTE credential — intentionally the lgr_ tenant key (opts.apiToken), NOT the
-        // loopback bearer: bundle sync is an off-machine ETag pull from the SaaS host.
-        bearer: opts.apiToken,
-        tenant,
-        bundleCacheDir,
-        ...opts.pollIntervalMs !== void 0 ? { pollIntervalMs: opts.pollIntervalMs } : {},
-        onActivate: (p, r) => log2(`[bundle] activated revision=${r} (${p})`),
-        log: log2,
-        // Agent Quarantine (§8.2 steps 1–2): send the ai_app_id, store each answer.
-        ...aiAppId ? { aiAppId } : {},
-        onQuarantine: (answer) => deviceQuarantine.apply(answer),
-        deviceHeaders: () => deviceContext.requestHeaders()
-      });
-      bundleSync.start();
-    } catch (e) {
-      log2(`bundle sync disabled: ${String(e)}`);
-      bundleSync = null;
+    const host2 = opts.host;
+    if (host2 === void 0) {
+      log2("no LangGuard host (stub mode): no bundle sync and no heartbeat");
+    } else {
+      try {
+        bundleSync = deps.makeBundleSync({
+          serverUrl: host2,
+          // REMOTE credential — intentionally the lgr_ tenant key (opts.apiToken), NOT the
+          // loopback bearer: bundle sync is an off-machine ETag pull from the SaaS host.
+          bearer: opts.apiToken,
+          tenant,
+          bundleCacheDir,
+          ...opts.pollIntervalMs !== void 0 ? { pollIntervalMs: opts.pollIntervalMs } : {},
+          onActivate: (p, r) => log2(`[bundle] activated revision=${r} (${p})`),
+          log: log2,
+          // Agent Quarantine (§8.2 steps 1–2): send the ai_app_id, store each answer.
+          ...aiAppId ? { aiAppId } : {},
+          onQuarantine: (answer) => deviceQuarantine.apply(answer),
+          deviceHeaders: () => deviceContext.requestHeaders()
+        });
+        bundleSync.start();
+      } catch (e) {
+        log2(`bundle sync disabled: ${String(e)}`);
+        bundleSync = null;
+      }
     }
     const namedByPolicy = nativeToolPolicyReader({ tenant, baseDir: bundleCacheDir });
     const writeHint = () => {
@@ -61814,58 +62017,60 @@ async function assembleMonitor(opts) {
       writeHint();
     }, heartbeatIntervalMs);
     if (typeof hbTimer.unref === "function") hbTimer.unref();
-    try {
-      const rt = runtime;
-      const executor = installId ? new ArbiterCommandExecutor({
-        installId,
-        serverUrl: rt.serverUrl,
-        tokenProvider: () => rt.tokenProvider(),
-        // Hot-reload the live gate config in place (best-effort — the file is authoritative).
-        onEnforcementModeChange: (mode) => {
-          config3.enforcementMode = mode;
-        },
-        // BundleSync re-pull is a harmless no-op until the bundle builder lands (GET
-        // /api/arbiter/bundle still 503s); we log the trigger without double-arming the timer.
-        onRefreshBundle: () => log2("[arbiter] refresh_bundle command received (no-op until bundle builder lands)"),
-        // Cooperative self-stop.
-        onRevokeSelf: () => stop(),
-        log: log2
-      }) : void 0;
-      stopNetworkHeartbeat = deps.startNetworkHeartbeat({
-        serverUrl: runtime.serverUrl,
-        tokenProvider: runtime.tokenProvider,
-        sessionId: randomUUID2(),
-        version: daemonVersion,
-        log: log2,
-        ...installId ? { installId } : {},
-        hostname: osHostname2(),
-        platform: process.platform,
-        arch: process.arch,
-        ownerHarness,
-        enforcementMode: config3.enforcementMode,
-        bundleRevision: () => {
-          try {
-            return getCachedRevision(tenant, bundleCacheDir);
-          } catch {
-            return cachedRevision;
-          }
-        },
-        pid: process.pid,
-        activeHarnesses: () => harnessTracker.snapshot(),
-        // Agent Quarantine device confirmation (§8.4).
-        quarantine: () => deviceQuarantine.heartbeatField(),
-        posture: {
-          take: () => ({
-            ipc: { transport, ...posture.take() },
-            opa: machineOpa?.posture() ?? { present: false, bundleSigned: false }
-          }),
-          commit: () => posture.commit(),
-          restore: () => posture.restore()
-        },
-        ...executor ? { onCommands: (cmds) => executor.handleAll(cmds) } : {}
-      });
-    } catch (e) {
-      log2(`network heartbeat wiring failed (management telemetry disabled): ${String(e)}`);
+    if (host2 !== void 0) {
+      try {
+        const rt = runtime;
+        const executor = installId ? new ArbiterCommandExecutor({
+          installId,
+          serverUrl: host2,
+          tokenProvider: () => rt.tokenProvider(),
+          // Hot-reload the live gate config in place (best-effort — the file is authoritative).
+          onEnforcementModeChange: (mode) => {
+            config3.enforcementMode = mode;
+          },
+          // BundleSync re-pull is a harmless no-op until the bundle builder lands (GET
+          // /api/arbiter/bundle still 503s); we log the trigger without double-arming the timer.
+          onRefreshBundle: () => log2("[arbiter] refresh_bundle command received (no-op until bundle builder lands)"),
+          // Cooperative self-stop.
+          onRevokeSelf: () => stop(),
+          log: log2
+        }) : void 0;
+        stopNetworkHeartbeat = deps.startNetworkHeartbeat({
+          serverUrl: host2,
+          tokenProvider: runtime.tokenProvider,
+          sessionId: randomUUID2(),
+          version: daemonVersion,
+          log: log2,
+          ...installId ? { installId } : {},
+          hostname: osHostname2(),
+          platform: process.platform,
+          arch: process.arch,
+          ownerHarness,
+          enforcementMode: config3.enforcementMode,
+          bundleRevision: () => {
+            try {
+              return getCachedRevision(tenant, bundleCacheDir);
+            } catch {
+              return cachedRevision;
+            }
+          },
+          pid: process.pid,
+          activeHarnesses: () => harnessTracker.snapshot(),
+          // Agent Quarantine device confirmation (§8.4).
+          quarantine: () => deviceQuarantine.heartbeatField(),
+          posture: {
+            take: () => ({
+              ipc: { transport, ...posture.take() },
+              opa: machineOpa?.posture() ?? { present: false, bundleSigned: false }
+            }),
+            commit: () => posture.commit(),
+            restore: () => posture.restore()
+          },
+          ...executor ? { onCommands: (cmds) => executor.handleAll(cmds) } : {}
+        });
+      } catch (e) {
+        log2(`network heartbeat wiring failed (management telemetry disabled): ${String(e)}`);
+      }
     }
   } catch (err) {
     const reason = `monitor init failed after bind: ${String(err?.message ?? err)}`;
@@ -61935,14 +62140,14 @@ function resolveServerApiKey(config3, env = process.env) {
   if (fromEnv) return fromEnv;
   return config3.apiKey;
 }
-var DEFAULT_SERVER_HOST = "https://app.langguard.ai";
 function resolveServerHost(config3, env = process.env) {
   const fromServerUrl = env["ARBITER_SERVER_URL"]?.trim();
   if (fromServerUrl) return fromServerUrl;
   const fromEnv = env["LANGGUARD_HOST"]?.trim();
   if (fromEnv) return fromEnv;
-  return config3.host ?? DEFAULT_SERVER_HOST;
+  return config3.host;
 }
+var SERVER_HOST_NOT_SET = "LangGuard host not set: set ARBITER_SERVER_URL or LANGGUARD_HOST, or host: in ~/.config/arbiter/config.yaml.";
 
 // arbiter-core/src/daemon/wire-claude-hooks.ts
 import { spawnSync } from "node:child_process";
@@ -62394,12 +62599,14 @@ function resolveArbiterIdentity(env = process.env) {
 function buildRemoteWiring(opts) {
   const env = opts.env ?? process.env;
   const log2 = opts.log ?? ((msg) => console.log(msg));
-  const serverUrl = opts.serverUrl ?? env["ARBITER_SERVER_URL"] ?? "https://app.langguard.ai";
+  const stubServer = env["ARBITER_STUB_SERVER"] === "1";
+  const serverUrl = opts.serverUrl ?? (env["ARBITER_SERVER_URL"]?.trim() || void 0);
+  if (!serverUrl && !stubServer) throw new Error(SERVER_HOST_NOT_SET);
   const grailEndpoint = env["ARBITER_GRAIL_ENDPOINT"] ?? serverUrl;
   const tokenProvider = opts.tokenProviderOverride;
   const credentialProbe = Promise.resolve().then(() => tokenProvider()).catch(() => null);
   let engine;
-  if (env["ARBITER_STUB_SERVER"] === "1") {
+  if (!serverUrl || stubServer) {
     engine = makeStubEngine();
   } else {
     const remote = new RemoteArbiterClient({
@@ -62416,12 +62623,12 @@ function buildRemoteWiring(opts) {
       })
     };
   }
-  const grail = new GrailReporter({
+  const grail = grailEndpoint ? new GrailReporter({
     endpoint: grailEndpoint,
     tokenProvider,
     ringBufferSize: opts.config.grailRingBufferSize,
     log: (msg) => log2(`[grail] ${msg}`)
-  });
+  }) : void 0;
   return { engine, grail, serverUrl, tokenProvider, credentialProbe };
 }
 function makeStubEngine() {
@@ -63280,6 +63487,7 @@ var import_undici10 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/bundle/opa-sidecar.ts
 var import_undici11 = __toESM(require_undici(), 1);
+var NonceAnswer = external_exports.object({ result: external_exports.string() });
 
 // arbiter-shell/src/tokenizer.ts
 function splitCompoundCommand(raw) {
@@ -64264,7 +64472,13 @@ try {
   log(`config load failed (running on defaults): ${String(e?.message ?? e)}`);
   config2 = DEFAULT_CONFIG;
 }
-var host = argv["host"] ?? resolveServerHost(config2, process.env);
+var host = argv["host"]?.trim() || resolveServerHost(config2, process.env);
+if (!host && process.env.ARBITER_STUB_SERVER !== "1") {
+  log(`FATAL: ${SERVER_HOST_NOT_SET}`);
+  process.stderr.write(`[arbiter] ${SERVER_HOST_NOT_SET}
+`);
+  process.exit(1);
+}
 var apiToken = resolveServerApiKey(config2, process.env) ?? "";
 var enforcementMode = argv["enforcement-mode"] === "strict" || config2.enforcementMode === "strict" || process.env.ARBITER_CODEX_ENFORCE === "1" ? "strict" : "cooperative";
 if (!apiToken) {
@@ -64281,7 +64495,7 @@ async function registerArbiterCodexHooks(opts) {
   const wireLog = opts.log ?? log;
   const env = opts.env ?? process.env;
   const { engine, grail, serverUrl, tokenProvider } = buildRemoteWiring(opts);
-  grail.start();
+  grail?.start();
   const identity = resolveArbiterIdentity(env);
   registerCodexHooks(opts.handle, {
     engine,
@@ -64302,10 +64516,12 @@ async function registerArbiterCodexHooks(opts) {
   });
   wireLog(`[arbiter] Codex hooks registered (server: ${serverUrl})`);
   process.once("beforeExit", () => {
-    grail.stop().catch(() => {
+    grail?.stop().catch(() => {
     });
   });
-  return { serverUrl, tokenProvider, stop: () => grail.stop() };
+  return { serverUrl, tokenProvider, stop: async () => {
+    await grail?.stop();
+  } };
 }
 var portOverride = Number(process.env.ARBITER_HOOK_DAEMON_PORT) || void 0;
 var opaAssets = pluginOpaAssets(fileURLToPath2(new URL("../opa/", import.meta.url)));

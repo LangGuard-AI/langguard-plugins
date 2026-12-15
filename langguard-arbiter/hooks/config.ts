@@ -1,7 +1,7 @@
 import type { PluginOptions } from 'claude-code'
 import type { ArbiterHealthReason, ArbiterMode } from '../types'
 
-export const MOD_VERSION = '1.53.0'
+export const MOD_VERSION = '1.54.5'
 
 export type ApiKey = { readonly header: () => string; readonly toJSON: () => '[redacted]' }
 

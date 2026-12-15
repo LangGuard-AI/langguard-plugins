@@ -2276,6 +2276,10 @@ async function maybeSpawnDaemonFallback(bodyRaw) {
   const pluginRoot = process.env.PLUGIN_ROOT;
   if (!pluginRoot) return;
   if (await daemonAnswersSigned({ host: HOST, port: PORT, timeoutMs: PORT_PROBE_TIMEOUT_MS })) return;
+  if (!REMOTE_SAAS_HOST) {
+    warnHostNotSet();
+    return;
+  }
   const launch = join5(pluginRoot, "monitor", "launch.mjs");
   try {
     const child = spawn(
@@ -2335,10 +2339,17 @@ function failEnforceViaGraceTable(reasonPrefix) {
   if (state) clearStrictMarker();
   const g = classifyGrace(state, now);
   const strict = ENFORCEMENT_MODE === "strict";
+  if (!REMOTE_SAAS_HOST && (g.category === "absent" || g.category === "no-daemon")) {
+    warnHostNotSet();
+    if (strict && g.category === "absent") {
+      emit(enforceDenyResult(`LangGuard Arbiter: ${HOST_NOT_SET} Strict mode: BLOCKING (fail-CLOSED).`));
+      return;
+    }
+  }
   const block = g.verdict === "dead" || strict && g.category === "no-daemon" || strict && g.category === "absent" && strictAbsentGraceExpired(now);
   if (block) {
     emit(enforceDenyResult(
-      `${reasonPrefix} (${g.reason}) \u2014 ${strict ? "strict mode, " : ""}BLOCKING (fail-CLOSED).`
+      `${reasonPrefix} (${g.reason}) \u2014 ${strict ? "strict mode, " : ""}BLOCKING (fail-CLOSED).${REMOTE_SAAS_HOST ? "" : ` ${HOST_NOT_SET}`}`
     ));
   } else {
     warn(`enforce: ${reasonPrefix} (${g.reason})${strict ? " [within cold-start grace]" : ""} \u2014 failing OPEN.`);
@@ -2365,7 +2376,14 @@ async function handleEnforce(bodyRaw) {
   warn(`enforce: daemon reachable but returned HTTP ${res.status} \u2014 failing OPEN.`);
   exitWith(0);
 }
-var REMOTE_SAAS_HOST = process.env.LANGGUARD_HOST ?? yamlScalar(configText, "host") ?? "https://app.langguard.ai";
+var REMOTE_SAAS_HOST = (process.env.ARBITER_SERVER_URL ?? "").trim() || (process.env.LANGGUARD_HOST ?? "").trim() || yamlScalar(configText, "host") || void 0;
+var HOST_NOT_SET = "LangGuard host not set: set ARBITER_SERVER_URL or LANGGUARD_HOST, or host: in ~/.config/arbiter/config.yaml.";
+var hostNotSetWarned = false;
+function warnHostNotSet() {
+  if (hostNotSetWarned) return;
+  hostNotSetWarned = true;
+  warn(HOST_NOT_SET);
+}
 function portalBase() {
   try {
     return new URL(REMOTE_SAAS_HOST).origin;
@@ -2625,11 +2643,12 @@ function quarantineUserId() {
 function quarantineCheckArgs() {
   const aiAppId = (process.env.ARBITER_AI_APP_ID ?? "").trim();
   const userId = quarantineUserId();
+  const apiKey = resolveRemoteCredential();
+  if (!REMOTE_SAAS_HOST && LGR_RE.test(apiKey)) warnHostNotSet();
   return {
     serverUrl: REMOTE_SAAS_HOST,
     // the SaaS host, never the daemonUrl
-    apiKey: resolveRemoteCredential(),
-    // lgr_ key: off-machine only, never over loopback
+    apiKey,
     harness: "codex",
     ...aiAppId ? { aiAppId } : {},
     ...userId ? { userId } : {}
