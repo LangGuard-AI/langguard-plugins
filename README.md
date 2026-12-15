@@ -12,6 +12,14 @@ file), and **Google Antigravity** (via the self-describing
 into Antigravity's plugins directory; no repo-level index file and no
 marketplace) from one repo.
 
+The Codex and Antigravity plugins follow the
+[Agent Plugins](https://github.com/agentplugins/agent-plugins-spec)
+specification 1.0.0. The Codex plugin declares it in its root `plugin.json`.
+The Antigravity plugin declares it in its root `plugin.json`, and has the same
+manifest in Antigravity's own format in `.antigravity-plugin/plugin.json`.
+Specification 1.0.0 has no hooks, so each plugin keeps the hooks file of its
+own client.
+
 This marketplace ships:
 
 - **`langguard`** (Claude Code) — governance MCP tools, skills, and role-based
