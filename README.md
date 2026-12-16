@@ -124,8 +124,8 @@ LangGuard policies — no LLM in the enforcement loop.
 
 ## Requirements
 
-- **Claude Code 2.1.287 or later** (tested on 2.1.348). Claude Code 2.1.285 and
-  older does not load the plugin, so LangGuard does not check your tool calls.
+- **Claude Code 2.1.348 or later** (the version that we test). Claude Code 2.1.285
+  and older does not load the plugin, so LangGuard does not check your tool calls.
 
 ## Install
 
@@ -410,8 +410,8 @@ until the pre-launch live-verify pass completes.
 
 ## Requirements
 
-- **Google Antigravity 2.0+** (hooks shipped in 2.0); the **agy CLI v1.0.16+** for
-  repo-subpath installs (tested on 1.5.22)
+- **Google Antigravity 2.0+** (hooks shipped in 2.0); the **agy CLI v1.5.22+** (the
+  version that we test) for repo-subpath installs
 - **Node.js 20+ on your PATH** (the hooks and daemon run under Node)
 - Hands-on evidence for plugin hook execution is CLI-centric so far; **desktop-app /
   Agent Manager hook coverage is pending live verification** — coverage claims are
