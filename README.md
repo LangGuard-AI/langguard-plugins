@@ -12,6 +12,13 @@ file), and **Google Antigravity** (via the self-describing
 into Antigravity's plugins directory; no repo-level index file and no
 marketplace) from one repo.
 
+The Codex and Antigravity plugins have an
+[Agent Plugins](https://github.com/agentplugins/agent-plugins-spec)
+1.0.0 manifest in their root `plugin.json`. The Antigravity plugin has the same
+manifest in Antigravity's own format in `.antigravity-plugin/plugin.json`.
+Specification 1.0.0 has no hooks, so each plugin keeps the hooks file of its
+own client.
+
 This marketplace ships:
 
 - **`langguard`** (Claude Code) — governance MCP tools, skills, and role-based
@@ -105,19 +112,20 @@ LangGuard policies — no LLM in the enforcement loop.
 
 ## What you get
 
-- **A `PreToolUse` enforcement hook** on `mcp__*` tool calls — deterministic
-  **ALLOW / DENY / ASK** against your active policies.
-- **Screen / evidence / verify hooks** (SessionStart, PostToolUse, Stop) for advisory
-  context and a best-effort audit trail.
-- **A background `monitor`** hosting a **session-local policy daemon** on `127.0.0.1`:
-  it provisions a checksum-verified OPA binary and keeps a policy-bundle sync channel
-  open so evaluation can run locally as bundle delivery rolls out. Today every verdict
-  rides a low-latency remote check against your LangGuard host.
+- **A check before each MCP tool call** — deterministic **ALLOW / DENY / ASK**
+  against your active policies. It runs inside Claude Code, with no background
+  daemon.
+- **A check of tool output**, when your organization uses it. Claude does not see
+  an output that a policy blocks.
+- **A block of catastrophic shell commands**, for example `rm -rf /`. You can turn
+  this check off in the plugin options.
+- **The `/langguard` command.** `/langguard status` shows the state, the address,
+  the key and the mode.
 
 ## Requirements
 
-- **Claude Code v2.1.105+** (background `monitor` support)
-- **Node.js on your PATH** (the monitor and hooks run under Node)
+- **Claude Code 2.1.348 or later** (the version that we test). Claude Code 2.1.285
+  and older does not load the plugin, so LangGuard does not check your tool calls.
 
 ## Install
 
@@ -126,30 +134,21 @@ LangGuard policies — no LLM in the enforcement loop.
 /plugin install langguard-arbiter@langguard-plugins
 ```
 
-You will be prompted for three values at install time:
+Then open `/plugin`, choose **Installed**, **langguard-arbiter**, **Configure
+options**:
 
-| Field | Description |
+| Option | Value |
 |---|---|
-| `host` | Your LangGuard URL (default `https://app.langguard.ai`; `https://` required unless loopback) |
-| `api_token` | An `lgr_` API key — mint one on the **Arbiter Hooks** page at `<host>/settings/agent-hooks` (ingest scope, shown once; stored in OS keychain) |
-| `enforcement_mode` | `cooperative` (default, fails open if the daemon dies or the key is revoked) or `strict` (fails closed past a short cold-start grace — recommended for managed/enterprise) |
-
-If you also run the Codex, Cursor, and/or Antigravity plugin on the same machine,
-**use the same `lgr_` key for all of them** (or set `LANGGUARD_API_KEY` once) — all
-four harnesses share one loopback daemon, and a key mismatch degrades enforcement for
-whichever harness attached later.
+| **Address** | Your organization's own LangGuard address, like `https://yourcompany.app.langguard.ai` |
+| **API key** | An `lgr_` key with ingest access. Create it in LangGuard: **Settings**, **Arbiter Management**, **Deploy Arbiter** |
+| **Mode** | `cooperative` (default) or `strict` |
 
 ## How enforcement behaves
 
-- On `mcp__*` calls the hook returns **allow / deny / ask**. In **cooperative** mode it
-  **fails OPEN with a warning** while the daemon is warming, never started, or has
-  crashed (cold start, OPA download, no Node) so a fresh session is never locked out;
-  it fails CLOSED only when a daemon is alive but unresponsive (wedged). In **strict**
-  mode a dead or never-starting daemon, a revoked key, and a loopback key mismatch all
-  fail CLOSED once past a bounded cold-start grace.
-- Enforcement is **cooperative + audited**, not a tamper-proof perimeter — a developer
-  can uninstall the plugin. For hard, locked-down enforcement, deploy via Claude Code
-  **managed settings** (force-install + lock).
+- **Cooperative** (default): when LangGuard cannot check a call, it asks you first.
+- **Strict**: when LangGuard cannot check a call, it blocks the call.
+- A developer can turn the plugin off. For locked-down enforcement, deploy it with
+  Claude Code **managed settings** (force-install + lock).
 
 ## Enterprise / managed rollout
 
@@ -180,8 +179,7 @@ Same plugin name, same muscle memory as the Claude Code install.
 
 ## Requirements
 
-- **Codex CLI v0.124.0+** (stable hooks with MCP tool-call coverage; the plugin
-  system itself needs v0.117.0+)
+- **Codex CLI 0.177.4 or later** (the version that we tested)
 - **Node.js on your PATH** (the hooks and daemon run under Node)
 
 ## Install
@@ -200,8 +198,10 @@ Then **trust the hooks** — Codex skips plugin-bundled hooks until you review t
 /hooks    →  review and trust the LangGuard Arbiter hooks
 ```
 
-Trust is pinned to the hook code's hash, so after a plugin update Codex will
-re-prompt and you must re-trust via `/hooks`.
+**Update.** Update Codex to 0.177.4 or later before you update the plugin.
+After each plugin update, Codex asks you to trust the hooks again.
+Open `/hooks` and trust the LangGuard Arbiter hooks. Until you do, Codex does
+not run them.
 
 ## Configure
 
@@ -305,6 +305,11 @@ item): whether Cursor's repo-backed indexer accepts a multi-plugin repo where on
 the contingency is mirroring that directory to a dedicated repo; the plugin contents
 are unchanged either way.*
 
+**Update.** If you installed the plugin by copying the `langguard-arbiter-cursor/`
+folder, the copy does not update by itself. After each update, copy the folder of
+the new release again. Copies from earlier releases use an older path variable in
+the hook commands. Copy the folder again to get the fixed hook paths.
+
 ## Configure
 
 Cursor plugins take no install-time secrets. Arbiter reads the standard LangGuard
@@ -405,8 +410,8 @@ until the pre-launch live-verify pass completes.
 
 ## Requirements
 
-- **Google Antigravity 2.0+** (hooks shipped in 2.0); the **agy CLI v1.0.16+** for
-  repo-subpath installs
+- **Google Antigravity 2.0+** (hooks shipped in 2.0); the **agy CLI v1.5.22+** (the
+  version that we test) for repo-subpath installs
 - **Node.js 20+ on your PATH** (the hooks and daemon run under Node)
 - Hands-on evidence for plugin hook execution is CLI-centric so far; **desktop-app /
   Agent Manager hook coverage is pending live verification** — coverage claims are
