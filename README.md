@@ -9,8 +9,7 @@ discovers a plugin by its `.cursor-plugin/plugin.json`, no repo-level index
 file), and **Google Antigravity** (via the self-describing
 `langguard-arbiter-antigravity/` plugin directory — installed with
 `agy plugin install` pointing at this repo subpath, or by dropping the folder
-into Antigravity's plugins directory; no repo-level index file and no
-marketplace) from one repo.
+into Antigravity's plugins directory; no repo-level index file) from one repo.
 
 The Codex and Antigravity plugins have an
 [Agent Plugins](https://github.com/agentplugins/agent-plugins-spec)
@@ -374,7 +373,7 @@ Ranked by reliability:
 # `langguard-arbiter` on Google Antigravity
 
 The same enforcement plugin, packaged for **Google Antigravity** (the desktop app
-and the `agy` CLI). Antigravity has no plugin marketplace: the self-describing
+and the `agy` CLI). The plugin is not in the Antigravity Marketplace yet: the self-describing
 `langguard-arbiter-antigravity/` directory in this repo *is* the plugin — install it
 with the `agy` CLI or by dropping the folder into Antigravity's plugins directory
 (no repo-level registration file). Same plugin name, same one-key config, same
@@ -463,6 +462,33 @@ the key of whichever plugin started it — a key mismatch degrades enforcement f
 whichever harness attached later (cooperative warns and fails open; strict blocks
 with an actionable reason).
 
+## What it downloads and sends
+
+The local daemon checks policies with OPA. If there is no valid copy at
+`~/.config/arbiter/bin/opa`, it downloads the pinned release from `openpolicyagent.org`
+without asking, and checks its SHA-256 before using it.
+
+The plugin sends data only to the LangGuard server in your configuration:
+
+- After each tool call, in every workspace: the tool name and up to 10,000 characters of
+  redacted tool output. This covers shell output and files the agent reads.
+- Before an MCP tool call: the tool name and a hash of the arguments.
+- With both: the session ID, recent tool names and decisions, your user ID (your Git email
+  or OS user name), and an ID for this install.
+- In regular status reports: the host name, operating system, enforcement mode and plugin
+  state.
+
+Your prompts and the arguments themselves are not sent.
+
+Redaction happens on your machine. Passwords, API keys, tokens and private keys become
+`[REDACTED]`. Email addresses, phone numbers, card numbers, national ID numbers, dates of
+birth and public IP addresses become fixed fake values, and an email address keeps its
+domain. Redaction works by matching patterns, so it does not recognize names or postal
+addresses, and it can miss a secret in an unusual format.
+
+An administrator of your LangGuard account can change the enforcement mode or stop the
+daemon from LangGuard.
+
 ## How enforcement behaves
 
 - On MCP calls the hook returns **allow / deny / force_ask** — the ASK verdict maps to
@@ -488,8 +514,7 @@ with an actionable reason).
 
 ## Updating
 
-Honesty first: **there is no marketplace, no review process, and no auto-update.**
-Updating means re-running the `agy plugin install` command (or re-dropping the
+The plugin does not update itself. Updating means re-running the `agy plugin install` command (or re-dropping the
 folder) and restarting your session; whether `agy` upgrades strictly in place is
 pending live verification. The `setup-arbiter` skill reports the installed plugin
 version, so you can check what a machine is actually running. If you run several
