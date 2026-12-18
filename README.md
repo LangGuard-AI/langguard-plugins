@@ -401,11 +401,11 @@ until the pre-launch live-verify pass completes.
   canary — without ever handling your API key in chat.
 - **An advisory rules file** (`rules/langguard-governance.md`) explaining verdicts
   and `force_ask` prompts to the agent — context only, it grants and blocks nothing.
-- **A session-local policy daemon**, spawned on demand by the hooks: it provisions a
-  checksum-verified OPA binary (SHA-256 pins bundled in `opa/opa-checksums.json`),
-  syncs your policy bundle from your LangGuard host, and evaluates on
-  `127.0.0.1:52746` — the same daemon the Claude Code, Codex, and Cursor plugins
-  share.
+- **A session-local policy daemon**, spawned on demand by the hooks: if you allow it, it
+  downloads a checksum-verified OPA binary (SHA-256 pins bundled in
+  `opa/opa-checksums.json`), syncs your policy bundle from your LangGuard host, and
+  evaluates on `127.0.0.1:52746` — the same daemon the Claude Code, Codex, and Cursor
+  plugins share.
 
 ## Requirements
 
@@ -464,9 +464,11 @@ with an actionable reason).
 
 ## What it downloads and sends
 
-The local daemon checks policies with OPA. If there is no valid copy at
-`~/.config/arbiter/bin/opa`, it downloads the pinned release from `openpolicyagent.org`
-without asking, and checks its SHA-256 before using it.
+The local daemon checks policies with OPA. It downloads OPA only if you allow it. To allow
+it, add `opaDownload: true` to `~/.config/arbiter/config.yaml`. The daemon then downloads
+the pinned release from `openpolicyagent.org` when there is no valid copy at
+`~/.config/arbiter/bin/opa`, and checks its SHA-256 before using it. Without OPA, every
+check goes to your LangGuard server.
 
 The plugin sends data only to the LangGuard server in your configuration:
 
@@ -486,8 +488,11 @@ birth and public IP addresses become fixed fake values, and an email address kee
 domain. Redaction works by matching patterns, so it does not recognize names or postal
 addresses, and it can miss a secret in an unusual format.
 
-An administrator of your LangGuard account can change the enforcement mode or stop the
-daemon from LangGuard.
+An administrator of your LangGuard account can stop the daemon from LangGuard. They can
+change the enforcement mode of this machine only if you add `remoteModeChange: true` to
+the same file. Both settings apply the next time the daemon starts, and the
+`setup-arbiter` skill asks you about them. If the Codex or Cursor plugin starts the shared
+daemon, both are on unless the file sets them to `false`.
 
 ## How enforcement behaves
 
