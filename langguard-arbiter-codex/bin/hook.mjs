@@ -14,7 +14,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// arbiter-codex/plugin/lib/self-protection.mjs
+// arbiter-core/plugin-lib/self-protection.mjs
 var self_protection_exports = {};
 __export(self_protection_exports, {
   SELF_PROTECTION_ANCHORS: () => SELF_PROTECTION_ANCHORS,
@@ -675,7 +675,7 @@ function selfProtectionContext(env, home, cwd, daemon = {}) {
 }
 var SELF_PROTECTION_TABLE, SELF_PROTECTION_KNOWN_MISSES, NAMED, NEEDLE, PROFILE_FILES, ARBITER_ENTRY, ARBITER_PLUGIN, HOOKS_OFF, HOOKS_KEY, PROCESS_NAME, HARNESS_CLI, UNINSTALL_WORDS, HOME_ROOTS, PROJECT_TAILS, ENV_ROWS, ENV_BY_NAME, ENV_MENTION, WRAPPERS2, KEYWORDS2, SHELLS2, READERS, TREE_READERS, TREE_CHANGERS, COPIERS, ASSIGNERS, PORT_FINDERS, SERVICE_STOPS, MAX_SCRIPT_DEPTH2, MAX_PATH_LENGTH, ASSIGNMENT, GIT_READS, NO_SCRIPTS, SELF_PROTECTION_ANCHORS, SHELL_TOOLS, FILE_WRITE_TOOLS, PATH_KEY, WRITE_VERB;
 var init_self_protection = __esm({
-  "arbiter-codex/plugin/lib/self-protection.mjs"() {
+  "arbiter-core/plugin-lib/self-protection.mjs"() {
     "use strict";
     SELF_PROTECTION_TABLE = [
       { id: "bearer", kind: "path", pattern: "~/.config/arbiter/bearer", scope: "read" },
@@ -926,8 +926,8 @@ var init_self_protection = __esm({
 // arbiter-codex/plugin/bin/hook.mjs
 import http2 from "node:http";
 import { spawn } from "node:child_process";
-import { readFileSync as readFileSync4, writeFileSync as writeFileSync3, rmSync as rmSync3 } from "node:fs";
-import { join as join5 } from "node:path";
+import { readFileSync as readFileSync5 } from "node:fs";
+import { join as join6 } from "node:path";
 import { homedir as homedir5 } from "node:os";
 
 // arbiter-codex/plugin/lib/daemon-paths.mjs
@@ -939,9 +939,131 @@ function resolveDataDir(env = process.env) {
   return join(homedir(), ".config", "arbiter");
 }
 
-// arbiter-codex/plugin/lib/quarantine.mjs
-import { readFileSync, writeFileSync, renameSync, rmSync, mkdirSync, chmodSync } from "node:fs";
-import { join as join2, dirname } from "node:path";
+// arbiter-core/plugin-lib/shim-common.mjs
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join as join2 } from "node:path";
+var STARTUP_GRACE_MS = 2e4;
+var HEARTBEAT_STALE_MS = 15e3;
+function yamlScalar(text2, key) {
+  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text2);
+  if (!m) return void 0;
+  let v = m[1].trim();
+  const q = v[0];
+  if (q === '"' || q === "'") {
+    const end = v.indexOf(q, 1);
+    return end > 0 ? v.slice(1, end) || void 0 : void 0;
+  }
+  if (v.startsWith("#")) return void 0;
+  const hash = v.search(/[ \t]#/);
+  if (hash >= 0) v = v.slice(0, hash).trim();
+  return v || void 0;
+}
+function warn(msg) {
+  try {
+    process.stderr.write(`[arbiter] ${msg}
+`);
+  } catch {
+  }
+}
+function readStdin() {
+  return new Promise((resolve) => {
+    if (process.stdin.isTTY) {
+      resolve("");
+      return;
+    }
+    const chunks = [];
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    };
+    const guard = setTimeout(finish, 1e3);
+    if (typeof guard.unref === "function") guard.unref();
+    process.stdin.on("data", (c) => chunks.push(c));
+    process.stdin.on("end", () => {
+      clearTimeout(guard);
+      finish();
+    });
+    process.stdin.on("error", () => {
+      clearTimeout(guard);
+      finish();
+    });
+  });
+}
+function readDaemonState(dataDir2) {
+  try {
+    return JSON.parse(readFileSync(join2(dataDir2, "daemon-state.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+function ownerAlive(state) {
+  const pid = state?.pid;
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function classifyGrace(state, now) {
+  if (!state) {
+    return { verdict: "warming", category: "absent", reason: "daemon-state.json absent (never started)" };
+  }
+  const started = Date.parse(state.startedAt);
+  const withinStartupGrace = Number.isFinite(started) && now - started < STARTUP_GRACE_MS;
+  if (state.ready !== true) {
+    return {
+      verdict: "warming",
+      category: withinStartupGrace ? "transient" : "no-daemon",
+      reason: `daemon not ready (ready=${String(state.ready)})`
+    };
+  }
+  if (withinStartupGrace) {
+    return { verdict: "warming", category: "transient", reason: `within startup grace (${now - started}ms < ${STARTUP_GRACE_MS}ms)` };
+  }
+  if (!ownerAlive(state)) {
+    return {
+      verdict: "warming",
+      category: "no-daemon",
+      reason: `owner pid ${state.pid ?? "(none)"} not alive \u2192 stale/never-up`
+    };
+  }
+  const hb = Date.parse(state.lastHeartbeat);
+  if (!Number.isFinite(hb)) {
+    return { verdict: "dead", category: "wedged", reason: "ready daemon has no valid lastHeartbeat and is unreachable" };
+  }
+  const age = now - hb;
+  if (age > HEARTBEAT_STALE_MS) {
+    return { verdict: "dead", category: "wedged", reason: `heartbeat stale by ${age}ms and socket unreachable` };
+  }
+  return { verdict: "dead", category: "wedged", reason: "ready daemon unreachable despite a fresh heartbeat (wedged)" };
+}
+var strictMarkerPath = (dataDir2) => join2(dataDir2, ".arbiter-strict-firstcontact");
+function strictAbsentGraceExpired(dataDir2, now) {
+  try {
+    const first = Number(readFileSync(strictMarkerPath(dataDir2), "utf8").trim());
+    if (Number.isFinite(first)) return now - first > STARTUP_GRACE_MS;
+  } catch {
+  }
+  try {
+    writeFileSync(strictMarkerPath(dataDir2), String(now));
+  } catch {
+  }
+  return false;
+}
+function clearStrictMarker(dataDir2) {
+  try {
+    rmSync(strictMarkerPath(dataDir2), { force: true });
+  } catch {
+  }
+}
+
+// arbiter-core/plugin-lib/quarantine.mjs
+import { readFileSync as readFileSync2, writeFileSync as writeFileSync2, renameSync, rmSync as rmSync2, mkdirSync, chmodSync } from "node:fs";
+import { join as join3, dirname } from "node:path";
 import { homedir as homedir2 } from "node:os";
 import { createHash, randomBytes } from "node:crypto";
 var QUARANTINE_DEVICE_MESSAGE = "LangGuard: this agent is quarantined. Contact your administrator.";
@@ -957,15 +1079,15 @@ var MAX_ID_LENGTH = 128;
 var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "[::1]", "::1", "localhost"]);
 function quarantineFile(env = process.env) {
   const v = typeof env.ARBITER_QUARANTINE_FILE === "string" ? env.ARBITER_QUARANTINE_FILE.trim() : "";
-  return v || join2(homedir2(), ".config", "arbiter", "quarantine.json");
+  return v || join3(homedir2(), ".config", "arbiter", "quarantine.json");
 }
 function quarantineCheckFile(env = process.env) {
   const v = typeof env.ARBITER_QUARANTINE_CHECK_FILE === "string" ? env.ARBITER_QUARANTINE_CHECK_FILE.trim() : "";
-  return v || join2(homedir2(), ".config", "arbiter", "quarantine-check.json");
+  return v || join3(homedir2(), ".config", "arbiter", "quarantine-check.json");
 }
 function quarantineRefusalFile(env = process.env) {
   const v = typeof env.ARBITER_QUARANTINE_REFUSAL_FILE === "string" ? env.ARBITER_QUARANTINE_REFUSAL_FILE.trim() : "";
-  return v || join2(homedir2(), ".config", "arbiter", "quarantine-refusal.json");
+  return v || join3(homedir2(), ".config", "arbiter", "quarantine-refusal.json");
 }
 function parseQuarantineField(value) {
   if (value === null) return null;
@@ -985,11 +1107,11 @@ function writeAtomic(path, text2) {
   mkdirSync(dirname(path), { recursive: true, mode: 448 });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   try {
-    writeFileSync(tmp, text2, { mode: 384 });
+    writeFileSync2(tmp, text2, { mode: 384 });
     renameSync(tmp, path);
   } finally {
     try {
-      rmSync(tmp, { force: true });
+      rmSync2(tmp, { force: true });
     } catch {
     }
   }
@@ -1000,14 +1122,14 @@ function writeAtomic(path, text2) {
 }
 function deleteMarker(env = process.env) {
   try {
-    rmSync(quarantineFile(env), { force: true });
+    rmSync2(quarantineFile(env), { force: true });
   } catch {
   }
 }
 function readActiveMarker(env = process.env, nowMs = Date.now()) {
   let raw;
   try {
-    raw = readFileSync(quarantineFile(env), "utf8");
+    raw = readFileSync2(quarantineFile(env), "utf8");
   } catch {
     return null;
   }
@@ -1062,7 +1184,7 @@ function takeQuarantineField(text2) {
 }
 function readCheck(env, nowMs) {
   try {
-    const c = JSON.parse(readFileSync(quarantineCheckFile(env), "utf8"));
+    const c = JSON.parse(readFileSync2(quarantineCheckFile(env), "utf8"));
     const t = Date.parse(c?.checkedAt);
     if (!Number.isFinite(t) || t > nowMs || nowMs - t >= CHECK_CACHE_MS) return null;
     return { quarantined: c.quarantined === true };
@@ -1086,7 +1208,7 @@ ${key}`).digest("hex").slice(0, 32);
 }
 function isRefused(env, nowMs, target) {
   try {
-    const r = JSON.parse(readFileSync(quarantineRefusalFile(env), "utf8"));
+    const r = JSON.parse(readFileSync2(quarantineRefusalFile(env), "utf8"));
     const t = Date.parse(r?.refusedAt);
     return r.target === target && Number.isFinite(t) && t <= nowMs && nowMs - t < REFUSAL_BACKOFF_MS;
   } catch {
@@ -1105,7 +1227,7 @@ function writeRefusal(env, nowMs, target, status) {
 }
 function clearRefusal(env) {
   try {
-    rmSync(quarantineRefusalFile(env), { force: true });
+    rmSync2(quarantineRefusalFile(env), { force: true });
   } catch {
   }
 }
@@ -1226,12 +1348,12 @@ async function recheckMarker({
   return true;
 }
 
-// arbiter-codex/plugin/lib/native-gate.mjs
-import { readFileSync as readFileSync2 } from "node:fs";
+// arbiter-core/plugin-lib/native-gate.mjs
+import { readFileSync as readFileSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { dirname as dirname2, join as join3 } from "node:path";
+import { dirname as dirname2, join as join4 } from "node:path";
 
-// arbiter-codex/plugin/lib/native-catastrophic.mjs
+// arbiter-core/plugin-lib/native-catastrophic.mjs
 var WRAPPERS = /* @__PURE__ */ new Map([
   ["sudo", ["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--role", "--type", "--other-user", "--command-timeout"]],
   ["doas", ["-u", "-C"]],
@@ -1417,7 +1539,7 @@ function catastrophicBlockReason(entry, switchHint) {
   return `LangGuard Arbiter blocked this command. It matches the entry "${entry}" of the catastrophic deny-list. Do not try the command again in another form. If the command is necessary, the developer can run it in a terminal. To turn off this check, ${switchHint}.`;
 }
 
-// arbiter-codex/plugin/lib/native-gate.mjs
+// arbiter-core/plugin-lib/native-gate.mjs
 var CATASTROPHIC_DENY_LIST = [
   "rm -rf /",
   "rm -rf ~",
@@ -1432,11 +1554,11 @@ function runDir(env) {
   const explicit = (env.ARBITER_RUN_DIR ?? "").trim();
   if (explicit) return explicit;
   const bearerFile = (env.ARBITER_BEARER_FILE ?? "").trim();
-  return join3(bearerFile ? dirname2(bearerFile) : join3(homedir3(), ".config", "arbiter"), "run");
+  return join4(bearerFile ? dirname2(bearerFile) : join4(homedir3(), ".config", "arbiter"), "run");
 }
 function readHint(env) {
   try {
-    const hint = JSON.parse(readFileSync2(join3(runDir(env), "native-gate.json"), "utf8"));
+    const hint = JSON.parse(readFileSync3(join4(runDir(env), "native-gate.json"), "utf8"));
     const list = (v) => Array.isArray(v) ? v : [];
     return { enforce: list(hint?.enforce), record: list(hint?.record) };
   } catch {
@@ -1506,16 +1628,16 @@ function mayMatchSelfProtection(body, env = process.env, home = homedir3()) {
   return false;
 }
 function daemonPids(env, dataDir2) {
-  const configDir = join3(homedir3(), ".config", "arbiter");
+  const configDir = join4(homedir3(), ".config", "arbiter");
   const files = [
-    (env.ARBITER_LOCKFILE ?? "").trim() || join3(configDir, "daemon.json"),
-    join3(configDir, "daemon-state.json"),
-    ...dataDir2 ? [join3(dataDir2, "daemon-state.json")] : []
+    (env.ARBITER_LOCKFILE ?? "").trim() || join4(configDir, "daemon.json"),
+    join4(configDir, "daemon-state.json"),
+    ...dataDir2 ? [join4(dataDir2, "daemon-state.json")] : []
   ];
   const pids = [];
   for (const file of files) {
     try {
-      const pid = JSON.parse(readFileSync2(file, "utf8"))?.pid;
+      const pid = JSON.parse(readFileSync3(file, "utf8"))?.pid;
       if (Number.isInteger(pid) && pid > 0) pids.push(pid);
     } catch {
     }
@@ -1564,7 +1686,7 @@ function routeNative(bodyRaw, { gated, autoAllow, env = process.env }) {
   return { kind: "skip" };
 }
 
-// arbiter-codex/plugin/lib/ipc-auth.mjs
+// arbiter-core/plugin-lib/ipc-auth.mjs
 import http from "node:http";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash as createHash2, createHmac, hkdfSync, randomBytes as randomBytes2, timingSafeEqual } from "node:crypto";
@@ -1576,14 +1698,14 @@ import {
   lstatSync,
   mkdirSync as mkdirSync2,
   openSync,
-  readFileSync as readFileSync3,
+  readFileSync as readFileSync4,
   renameSync as renameSync2,
-  rmSync as rmSync2,
+  rmSync as rmSync3,
   unlinkSync,
-  writeFileSync as writeFileSync2,
+  writeFileSync as writeFileSync3,
   writeSync
 } from "node:fs";
-import { dirname as dirname3, join as join4, win32 } from "node:path";
+import { dirname as dirname3, join as join5, win32 } from "node:path";
 import { homedir as homedir4 } from "node:os";
 var MODE_TABLE = Object.freeze({
   enforce: Object.freeze({ VERIFIED: "relay", UNVERIFIED: "block", ABSENT: "grace" }),
@@ -1607,7 +1729,7 @@ function runDirPath(env = process.env) {
   const explicit = (env.ARBITER_RUN_DIR ?? "").trim();
   if (explicit) return explicit;
   const bearerFile = (env.ARBITER_BEARER_FILE ?? "").trim();
-  return join4(bearerFile ? dirname3(bearerFile) : join4(homedir4(), ".config", "arbiter"), "run");
+  return join5(bearerFile ? dirname3(bearerFile) : join5(homedir4(), ".config", "arbiter"), "run");
 }
 function ensureRunDir(dir, deps = {}) {
   const windows = (deps.platform ?? process.platform) === "win32";
@@ -1694,7 +1816,7 @@ function makeOwnerOnlyDir(dir, userSid, exec) {
   try {
     exec("icacls.exe", [dir, "/inheritance:r", "/grant:r", ...ownerOnlyGrants(userSid)]);
   } catch (err) {
-    rmSync2(dir, { recursive: true, force: true });
+    rmSync3(dir, { recursive: true, force: true });
     throw err;
   }
 }
@@ -1705,7 +1827,7 @@ function readSddls(dirs, exec) {
   const lines = powershell(exec, `(Get-Acl -LiteralPath ${dirs.map(quotedForPowershell).join(",")}).Sddl`).split(/\r?\n/).filter((line) => line.trim() !== "");
   return lines.length === dirs.length ? lines : null;
 }
-var runDirTrustDir = (env = process.env) => join4((env.LOCALAPPDATA ?? "").trim() || join4(homedir4(), "AppData", "Local"), "LangGuard", "arbiter-run-trust");
+var runDirTrustDir = (env = process.env) => join5((env.LOCALAPPDATA ?? "").trim() || join5(homedir4(), "AppData", "Local"), "LangGuard", "arbiter-run-trust");
 function secureWindowsRunDir(dir, exec, trustDir) {
   try {
     const userSid = currentUserSid(exec);
@@ -1728,11 +1850,11 @@ function system32Exec(env = process.env) {
   return (file, args, timeoutMs = EXEC_TIMEOUT_MS) => execFileSync(win32.join(system32, file), args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: timeoutMs });
 }
 function runDirTrustFile(runDir2, env = process.env) {
-  return join4(runDirTrustDir(env), `${createHash2("sha256").update(runDir2).digest("hex").slice(0, 32)}.json`);
+  return join5(runDirTrustDir(env), `${createHash2("sha256").update(runDir2).digest("hex").slice(0, 32)}.json`);
 }
 function readRunDirTrust(runDir2, env = process.env) {
   try {
-    const record = JSON.parse(readFileSync3(runDirTrustFile(runDir2, env), "utf8"));
+    const record = JSON.parse(readFileSync4(runDirTrustFile(runDir2, env), "utf8"));
     return (record?.state === "ok" || record?.state === "failed") && Number.isFinite(record.checkedAt) ? record : null;
   } catch {
     return null;
@@ -1742,7 +1864,7 @@ function writeRunDirTrust(runDir2, state, { env = process.env, now = Date.now } 
   try {
     const file = runDirTrustFile(runDir2, env);
     const temp = `${file}.${process.pid}.${randomBytes2(6).toString("hex")}`;
-    writeFileSync2(temp, JSON.stringify({ dir: runDir2, state, checkedAt: now() }), { mode: 384 });
+    writeFileSync3(temp, JSON.stringify({ dir: runDir2, state, checkedAt: now() }), { mode: 384 });
     renameSync2(temp, file);
     return true;
   } catch {
@@ -1765,8 +1887,8 @@ function shimTrustsRunDir(runDir2, { env = process.env, exec, now = Date.now }) 
 function loadOrCreateIpcKey(dir, deps = {}) {
   const run = ensureRunDir(dir, deps);
   if (!run.ok) return run;
-  const path = join4(dir, "ipc-key");
-  const temp = join4(dir, `.ipc-key.${process.pid}.${randomBytes2(6).toString("hex")}`);
+  const path = join5(dir, "ipc-key");
+  const temp = join5(dir, `.ipc-key.${process.pid}.${randomBytes2(6).toString("hex")}`);
   try {
     const fd = openSync(temp, fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_WRONLY, 384);
     try {
@@ -1791,7 +1913,7 @@ function loadOrCreateIpcKey(dir, deps = {}) {
   try {
     const fd = openSync(path, fsConstants.O_RDONLY | O_NOFOLLOW);
     try {
-      key = readFileSync3(fd, "utf8").trim();
+      key = readFileSync4(fd, "utf8").trim();
     } finally {
       closeSync(fd);
     }
@@ -1803,10 +1925,10 @@ function loadOrCreateIpcKey(dir, deps = {}) {
 function socketPath(env = process.env, port = 52746) {
   const explicit = (env.ARBITER_SOCKET ?? "").trim();
   if (explicit) return explicit;
-  const primary = join4(runDirPath(env), port === 52746 ? "S.arbiter.sock" : `S.arbiter.${port}.sock`);
+  const primary = join5(runDirPath(env), port === 52746 ? "S.arbiter.sock" : `S.arbiter.${port}.sock`);
   if (Buffer.byteLength(primary) < SOCKET_PATH_LIMIT) return primary;
   const name = createHash2("sha256").update(primary).digest("hex").slice(0, 12);
-  return join4("/tmp", `arbiter-${process.geteuid?.() ?? 0}`, `S.${name}.sock`);
+  return join5("/tmp", `arbiter-${process.geteuid?.() ?? 0}`, `S.${name}.sock`);
 }
 function ownerOnly(st, euid, isType) {
   return !st.isSymbolicLink() && isType(st) && st.uid === euid && (st.mode & 63) === 0;
@@ -1874,13 +1996,13 @@ function responseMacValid(keys, { nonce, status, body, mac }) {
 }
 function readEndpoint(runDir2) {
   try {
-    const path = join4(runDir2, "daemon-endpoint.json");
+    const path = join5(runDir2, "daemon-endpoint.json");
     const st = lstatSync(path);
     if (!st.isFile()) return null;
     if (process.platform !== "win32") {
       if (st.uid !== process.geteuid?.() || (st.mode & 18) !== 0) return null;
     }
-    const endpoint = JSON.parse(readFileSync3(path, "utf8"));
+    const endpoint = JSON.parse(readFileSync4(path, "utf8"));
     return endpoint && typeof endpoint === "object" ? endpoint : null;
   } catch {
     return null;
@@ -1943,7 +2065,7 @@ function appendPostureEvent(runDir2, event, deps = {}) {
   try {
     if (!ensureRunDir(runDir2, deps).ok) return;
     const flags = fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_WRONLY | O_NOFOLLOW;
-    const fd = openSync(join4(runDir2, "posture.jsonl"), flags, 384);
+    const fd = openSync(join5(runDir2, "posture.jsonl"), flags, 384);
     try {
       if (fstatSync(fd).size < POSTURE_LOG_LIMIT_BYTES) writeSync(fd, `${JSON.stringify(event)}
 `);
@@ -1980,7 +2102,7 @@ async function exchange(options, body) {
   if (!loaded.ok) return { kind: "UNVERIFIED", reason: loaded.reason.startsWith("key") ? "key" : "run-dir" };
   const keys = deriveIpcKeys(loaded.key);
   const deadline = Date.now() + (options.budgetMs ?? 0);
-  const daemonAlive = pipe ? options.daemonAlive ?? (() => isHeldExclusive(join4(runDir2, ALIVE_FILE))) : void 0;
+  const daemonAlive = pipe ? options.daemonAlive ?? (() => isHeldExclusive(join5(runDir2, ALIVE_FILE))) : void 0;
   let unverified = null;
   let absent = { kind: "ABSENT", reason: "no attempt" };
   for (let i = 0; i < RETRY_BACKOFFS_MS.length; i++) {
@@ -2038,8 +2160,6 @@ var GATED_NATIVE_TOOLS = /* @__PURE__ */ new Set(["Bash"]);
 var nativeCall = false;
 var HOST = "127.0.0.1";
 var PORT = Number(process.env.ARBITER_HOOK_DAEMON_PORT) || 52746;
-var STARTUP_GRACE_MS = 2e4;
-var HEARTBEAT_STALE_MS = 15e3;
 var ENFORCE_RETRY_BUDGET_MS = 2e3;
 var ENFORCE_ATTEMPT_TIMEOUT_MS = 1200;
 var ADVISORY_TIMEOUT_MS = 1500;
@@ -2055,24 +2175,10 @@ var CONNECT_ERROR_CODES = /* @__PURE__ */ new Set([
 ]);
 var phase = process.argv[2];
 var dataDir = resolveDataDir(process.env);
-function yamlScalar(text2, key) {
-  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text2);
-  if (!m) return void 0;
-  let v = m[1].trim();
-  const q = v[0];
-  if (q === '"' || q === "'") {
-    const end = v.indexOf(q, 1);
-    return end > 0 ? v.slice(1, end) || void 0 : void 0;
-  }
-  if (v.startsWith("#")) return void 0;
-  const hash = v.search(/[ \t]#/);
-  if (hash >= 0) v = v.slice(0, hash).trim();
-  return v || void 0;
-}
 function readGlobalConfigText() {
-  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join5(homedir5(), ".config", "arbiter", "config.yaml");
+  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join6(homedir5(), ".config", "arbiter", "config.yaml");
   try {
-    return readFileSync4(path, "utf8");
+    return readFileSync5(path, "utf8");
   } catch {
     return "";
   }
@@ -2080,13 +2186,6 @@ function readGlobalConfigText() {
 var configText = readGlobalConfigText();
 var ENFORCEMENT_MODE = yamlScalar(configText, "enforcementMode") === "strict" || process.env.ARBITER_CODEX_ENFORCE === "1" ? "strict" : "cooperative";
 var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
-function warn(msg) {
-  try {
-    process.stderr.write(`[arbiter] ${msg}
-`);
-  } catch {
-  }
-}
 function exitWith(code, stdoutText) {
   process.exitCode = code;
   if (stdoutText) {
@@ -2098,32 +2197,6 @@ function exitWith(code, stdoutText) {
 function emit(result) {
   if (result.stderr) warn(result.stderr);
   exitWith(result.exitCode, result.stdout || void 0);
-}
-function readStdin() {
-  return new Promise((resolve) => {
-    if (process.stdin.isTTY) {
-      resolve("");
-      return;
-    }
-    const chunks = [];
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve(Buffer.concat(chunks).toString("utf8"));
-    };
-    const guard = setTimeout(finish, 1e3);
-    if (typeof guard.unref === "function") guard.unref();
-    process.stdin.on("data", (c) => chunks.push(c));
-    process.stdin.on("end", () => {
-      clearTimeout(guard);
-      finish();
-    });
-    process.stdin.on("error", () => {
-      clearTimeout(guard);
-      finish();
-    });
-  });
 }
 function stampHarness(bodyRaw) {
   try {
@@ -2197,75 +2270,6 @@ function callLoopback(hookPhase, bodyRaw, timeoutMs, budgetMs = 0) {
     phase: hookPhase
   });
 }
-function readDaemonState() {
-  try {
-    return JSON.parse(readFileSync4(join5(dataDir, "daemon-state.json"), "utf8"));
-  } catch {
-    return null;
-  }
-}
-function ownerAlive(state) {
-  const pid = state?.pid;
-  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function classifyGrace(state, now) {
-  if (!state) {
-    return { verdict: "warming", category: "absent", reason: "daemon-state.json absent (never started)" };
-  }
-  const started = Date.parse(state.startedAt);
-  const withinStartupGrace = Number.isFinite(started) && now - started < STARTUP_GRACE_MS;
-  if (state.ready !== true) {
-    return {
-      verdict: "warming",
-      category: withinStartupGrace ? "transient" : "no-daemon",
-      reason: `daemon not ready (ready=${String(state.ready)})`
-    };
-  }
-  if (withinStartupGrace) {
-    return { verdict: "warming", category: "transient", reason: `within startup grace (${now - started}ms < ${STARTUP_GRACE_MS}ms)` };
-  }
-  if (!ownerAlive(state)) {
-    return {
-      verdict: "warming",
-      category: "no-daemon",
-      reason: `owner pid ${state.pid ?? "(none)"} not alive \u2192 stale/never-up`
-    };
-  }
-  const hb = Date.parse(state.lastHeartbeat);
-  if (!Number.isFinite(hb)) {
-    return { verdict: "dead", category: "wedged", reason: "ready daemon has no valid lastHeartbeat and is unreachable" };
-  }
-  const age = now - hb;
-  if (age > HEARTBEAT_STALE_MS) {
-    return { verdict: "dead", category: "wedged", reason: `heartbeat stale by ${age}ms and socket unreachable` };
-  }
-  return { verdict: "dead", category: "wedged", reason: "ready daemon unreachable despite a fresh heartbeat (wedged)" };
-}
-var strictMarkerPath = () => join5(dataDir, ".arbiter-strict-firstcontact");
-function strictAbsentGraceExpired(now) {
-  try {
-    const first = Number(readFileSync4(strictMarkerPath(), "utf8").trim());
-    if (Number.isFinite(first)) return now - first > STARTUP_GRACE_MS;
-  } catch {
-  }
-  try {
-    writeFileSync3(strictMarkerPath(), String(now));
-  } catch {
-  }
-  return false;
-}
-function clearStrictMarker() {
-  try {
-    rmSync3(strictMarkerPath(), { force: true });
-  } catch {
-  }
-}
 async function maybeSpawnDaemonFallback(bodyRaw) {
   let event;
   try {
@@ -2280,7 +2284,7 @@ async function maybeSpawnDaemonFallback(bodyRaw) {
     warnHostNotSet();
     return;
   }
-  const launch = join5(pluginRoot, "monitor", "launch.mjs");
+  const launch = join6(pluginRoot, "monitor", "launch.mjs");
   try {
     const child = spawn(
       process.execPath,
@@ -2321,7 +2325,7 @@ async function handleAdvisory(hookPhase, bodyRaw) {
   exitWith(0);
 }
 function relayEnforceResponse(res) {
-  clearStrictMarker();
+  clearStrictMarker(dataDir);
   const q = handleReplyQuarantine(res.text);
   if (q.blocked) return;
   let daemonResponse;
@@ -2335,8 +2339,8 @@ function relayEnforceResponse(res) {
 }
 function failEnforceViaGraceTable(reasonPrefix) {
   const now = Date.now();
-  const state = readDaemonState();
-  if (state) clearStrictMarker();
+  const state = readDaemonState(dataDir);
+  if (state) clearStrictMarker(dataDir);
   const g = classifyGrace(state, now);
   const strict = ENFORCEMENT_MODE === "strict";
   if (!REMOTE_SAAS_HOST && (g.category === "absent" || g.category === "no-daemon")) {
@@ -2346,7 +2350,7 @@ function failEnforceViaGraceTable(reasonPrefix) {
       return;
     }
   }
-  const block = g.verdict === "dead" || strict && g.category === "no-daemon" || strict && g.category === "absent" && strictAbsentGraceExpired(now);
+  const block = g.verdict === "dead" || strict && g.category === "no-daemon" || strict && g.category === "absent" && strictAbsentGraceExpired(dataDir, now);
   if (block) {
     emit(enforceDenyResult(
       `${reasonPrefix} (${g.reason}) \u2014 ${strict ? "strict mode, " : ""}BLOCKING (fail-CLOSED).${REMOTE_SAAS_HOST ? "" : ` ${HOST_NOT_SET}`}`

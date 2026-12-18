@@ -69,12 +69,12 @@ export function placeholderFor(message: SessionAppendMessage, text: string): Ses
   return { ...message, content }
 }
 
-// An output above the engine's inline limit arrives as a preview; the full
+// An output above the engine's inline limit arrives as a preview, or as an error that names the saved file; the full
 // output stays in a file that no verdict reads.
-const PERSISTED_OUTPUT = '<persisted-output>'
+const PERSISTED_OUTPUT = /^(?:<persisted-output>|Error: result \([^)\n]*\) exceeds maximum allowed tokens\. Output has been saved to )/
 
 export const isPersistedOutput = (message: SessionAppendMessage): boolean =>
-  message.content.some(block => block.type === 'tool_result' && textOf(block.content).startsWith(PERSISTED_OUTPUT))
+  message.content.some(block => block.type === 'tool_result' && PERSISTED_OUTPUT.test(textOf(block.content)))
 
 export function toolUseIdsOf(message: SessionAppendMessage): string[] {
   const ids: string[] = []

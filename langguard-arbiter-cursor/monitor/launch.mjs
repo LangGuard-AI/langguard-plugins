@@ -1169,22 +1169,22 @@ var require_util = __commonJS({
       }
       return url2;
     }
-    function getHostname(host2) {
-      if (host2[0] === "[") {
-        const idx2 = host2.indexOf("]");
+    function getHostname(host) {
+      if (host[0] === "[") {
+        const idx2 = host.indexOf("]");
         assert2(idx2 !== -1);
-        return host2.substring(1, idx2);
+        return host.substring(1, idx2);
       }
-      const idx = host2.indexOf(":");
-      if (idx === -1) return host2;
-      return host2.substring(0, idx);
+      const idx = host.indexOf(":");
+      if (idx === -1) return host;
+      return host.substring(0, idx);
     }
-    function getServerName(host2) {
-      if (!host2) {
+    function getServerName(host) {
+      if (!host) {
         return null;
       }
-      assert2(typeof host2 === "string");
-      const servername = getHostname(host2);
+      assert2(typeof host === "string");
+      const servername = getHostname(host);
       if (net.isIP(servername)) {
         return "";
       }
@@ -1929,11 +1929,11 @@ var require_diagnostics = __commonJS({
         "undici:client:beforeConnect",
         (evt) => {
           const {
-            connectParams: { version: version2, protocol, port, host: host2 }
+            connectParams: { version: version2, protocol, port, host }
           } = evt;
           debugLog(
             "connecting to %s%s using %s%s",
-            host2,
+            host,
             port ? `:${port}` : "",
             protocol,
             version2
@@ -1944,11 +1944,11 @@ var require_diagnostics = __commonJS({
         "undici:client:connected",
         (evt) => {
           const {
-            connectParams: { version: version2, protocol, port, host: host2 }
+            connectParams: { version: version2, protocol, port, host }
           } = evt;
           debugLog(
             "connected to %s%s using %s%s",
-            host2,
+            host,
             port ? `:${port}` : "",
             protocol,
             version2
@@ -1959,12 +1959,12 @@ var require_diagnostics = __commonJS({
         "undici:client:connectError",
         (evt) => {
           const {
-            connectParams: { version: version2, protocol, port, host: host2 },
+            connectParams: { version: version2, protocol, port, host },
             error: error62
           } = evt;
           debugLog(
             "connection to %s%s using %s%s errored - %s",
-            host2,
+            host,
             port ? `:${port}` : "",
             protocol,
             version2,
@@ -2933,13 +2933,13 @@ var require_connect = __commonJS({
       const sessionCache = new SessionCache(maxCachedSessions == null ? 100 : maxCachedSessions);
       timeout = timeout == null ? 1e4 : timeout;
       allowH2 = allowH2 != null ? allowH2 : false;
-      return function connect2({ hostname: hostname3, host: host2, protocol, port, servername, localAddress, httpSocket }, callback) {
+      return function connect2({ hostname: hostname3, host, protocol, port, servername, localAddress, httpSocket }, callback) {
         let socket;
         if (protocol === "https:") {
           if (!tls) {
             tls = __require("node:tls");
           }
-          servername = servername || options.servername || util.getServerName(host2) || null;
+          servername = servername || options.servername || util.getServerName(host) || null;
           const sessionKey = servername || hostname3;
           assert2(sessionKey);
           const session = customSession || sessionCache.get(sessionKey) || null;
@@ -6709,7 +6709,7 @@ var require_client_h1 = __commonJS({
            * @param {number} len
            * @returns {number}
            */
-          wasm_on_url: (p, at, len) => {
+          wasm_on_url: (p, at2, len) => {
             return 0;
           },
           /**
@@ -6718,9 +6718,9 @@ var require_client_h1 = __commonJS({
            * @param {number} len
            * @returns {number}
            */
-          wasm_on_status: (p, at, len) => {
+          wasm_on_status: (p, at2, len) => {
             assert2(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onStatus(new FastBuffer(currentBufferRef.buffer, start, len));
           },
           /**
@@ -6737,9 +6737,9 @@ var require_client_h1 = __commonJS({
            * @param {number} len
            * @returns {number}
            */
-          wasm_on_header_field: (p, at, len) => {
+          wasm_on_header_field: (p, at2, len) => {
             assert2(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onHeaderField(new FastBuffer(currentBufferRef.buffer, start, len));
           },
           /**
@@ -6748,9 +6748,9 @@ var require_client_h1 = __commonJS({
            * @param {number} len
            * @returns {number}
            */
-          wasm_on_header_value: (p, at, len) => {
+          wasm_on_header_value: (p, at2, len) => {
             assert2(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onHeaderValue(new FastBuffer(currentBufferRef.buffer, start, len));
           },
           /**
@@ -6770,9 +6770,9 @@ var require_client_h1 = __commonJS({
            * @param {number} len
            * @returns {number}
            */
-          wasm_on_body: (p, at, len) => {
+          wasm_on_body: (p, at2, len) => {
             assert2(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onBody(new FastBuffer(currentBufferRef.buffer, start, len));
           },
           /**
@@ -7464,7 +7464,7 @@ var require_client_h1 = __commonJS({
       return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && method !== "TRACE" && method !== "CONNECT";
     }
     function writeH1(client, request2) {
-      const { method, path, host: host2, upgrade, blocking, reset } = request2;
+      const { method, path, host, upgrade, blocking, reset } = request2;
       let { body, headers, contentLength } = request2;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util.isFormDataLike(body)) {
@@ -7544,8 +7544,8 @@ var require_client_h1 = __commonJS({
       }
       let header = `${method} ${path} HTTP/1.1\r
 `;
-      if (typeof host2 === "string") {
-        header += `host: ${host2}\r
+      if (typeof host === "string") {
+        header += `host: ${host}\r
 `;
       } else {
         header += client[kHostHeader];
@@ -8219,7 +8219,7 @@ var require_client_h2 = __commonJS({
       const headersTimeout = request2.headersTimeout ?? client[kHeadersTimeout];
       const bodyTimeout = request2.bodyTimeout ?? client[kBodyTimeout];
       const session = client[kHTTP2Session];
-      const { method, path, host: host2, upgrade, expectContinue, signal, protocol, headers: reqHeaders } = request2;
+      const { method, path, host, upgrade, expectContinue, signal, protocol, headers: reqHeaders } = request2;
       let { body } = request2;
       if (upgrade != null && upgrade !== "websocket") {
         util.errorRequest(client, request2, new InvalidArgumentError(`Custom upgrade "${upgrade}" not supported over HTTP/2`));
@@ -8253,7 +8253,7 @@ var require_client_h2 = __commonJS({
       }
       let stream = null;
       const { hostname: hostname3, port } = client[kUrl];
-      headers[HTTP2_HEADER_AUTHORITY] = host2 || `${hostname3}${port ? `:${port}` : ""}`;
+      headers[HTTP2_HEADER_AUTHORITY] = host || `${hostname3}${port ? `:${port}` : ""}`;
       headers[HTTP2_HEADER_METHOD] = method;
       const abort = (err) => {
         if (request2.aborted || request2.completed) {
@@ -8990,7 +8990,7 @@ var require_client = __commonJS({
     function connect2(client) {
       assert2(!client[kConnecting]);
       assert2(!client[kHTTPContext]);
-      let { host: host2, hostname: hostname3, protocol, port } = client[kUrl];
+      let { host, hostname: hostname3, protocol, port } = client[kUrl];
       if (hostname3[0] === "[") {
         const idx = hostname3.indexOf("]");
         assert2(idx !== -1);
@@ -9002,7 +9002,7 @@ var require_client = __commonJS({
       if (channels.beforeConnect.hasSubscribers) {
         channels.beforeConnect.publish({
           connectParams: {
-            host: host2,
+            host,
             hostname: hostname3,
             protocol,
             port,
@@ -9015,7 +9015,7 @@ var require_client = __commonJS({
       }
       try {
         client[kConnector]({
-          host: host2,
+          host,
           hostname: hostname3,
           protocol,
           port,
@@ -9023,7 +9023,7 @@ var require_client = __commonJS({
           localAddress: client[kLocalAddress]
         }, (err, socket) => {
           if (err) {
-            handleConnectError(client, err, { host: host2, hostname: hostname3, protocol, port });
+            handleConnectError(client, err, { host, hostname: hostname3, protocol, port });
             client[kResume]();
             return;
           }
@@ -9037,7 +9037,7 @@ var require_client = __commonJS({
             client[kHTTPContext] = socket.alpnProtocol === "h2" ? connectH2(client, socket) : connectH1(client, socket);
           } catch (err2) {
             socket.destroy().on("error", noop);
-            handleConnectError(client, err2, { host: host2, hostname: hostname3, protocol, port });
+            handleConnectError(client, err2, { host, hostname: hostname3, protocol, port });
             client[kResume]();
             return;
           }
@@ -9049,7 +9049,7 @@ var require_client = __commonJS({
           if (channels.connected.hasSubscribers) {
             channels.connected.publish({
               connectParams: {
-                host: host2,
+                host,
                 hostname: hostname3,
                 protocol,
                 port,
@@ -9065,11 +9065,11 @@ var require_client = __commonJS({
           client[kResume]();
         });
       } catch (err) {
-        handleConnectError(client, err, { host: host2, hostname: hostname3, protocol, port });
+        handleConnectError(client, err, { host, hostname: hostname3, protocol, port });
         client[kResume]();
       }
     }
-    function handleConnectError(client, err, { host: host2, hostname: hostname3, protocol, port }) {
+    function handleConnectError(client, err, { host, hostname: hostname3, protocol, port }) {
       if (client.destroyed) {
         return;
       }
@@ -9077,7 +9077,7 @@ var require_client = __commonJS({
       if (channels.connectError.hasSubscribers) {
         channels.connectError.publish({
           connectParams: {
-            host: host2,
+            host,
             hostname: hostname3,
             protocol,
             port,
@@ -10701,8 +10701,8 @@ var require_proxy_agent = __commonJS({
         } = opts;
         opts.path = origin + path;
         if (!("host" in headers) && !("Host" in headers)) {
-          const { host: host2 } = new URL(origin);
-          headers.host = host2;
+          const { host } = new URL(origin);
+          headers.host = host;
         }
         opts.headers = { ...this[kProxyHeaders], ...headers };
         return this.#client[kDispatch](opts, handler);
@@ -10833,8 +10833,8 @@ var require_proxy_agent = __commonJS({
         const headers = buildHeaders(opts.headers);
         throwIfProxyAuthIsSent(headers);
         if (headers && !("host" in headers) && !("Host" in headers)) {
-          const { host: host2 } = new URL(opts.origin);
-          headers.host = host2;
+          const { host } = new URL(opts.origin);
+          headers.host = host;
         }
         return this[kAgent].dispatch(
           {
@@ -13387,13 +13387,13 @@ var require_mock_call_history = __commonJS({
     function makeFilterCalls(parameterName) {
       return (parameterValue, logs) => {
         if (typeof parameterValue === "string" || parameterValue == null) {
-          return logs.filter((log2) => {
-            return log2[parameterName] === parameterValue;
+          return logs.filter((log) => {
+            return log[parameterName] === parameterValue;
           });
         }
         if (parameterValue instanceof RegExp) {
-          return logs.filter((log2) => {
-            return parameterValue.test(log2[parameterName]);
+          return logs.filter((log) => {
+            return parameterValue.test(log[parameterName]);
           });
         }
         throw new InvalidArgumentError(`${parameterName} parameter should be one of string, regexp, undefined or null`);
@@ -13488,8 +13488,8 @@ var require_mock_call_history = __commonJS({
           return this.logs.filter(criteria);
         }
         if (criteria instanceof RegExp) {
-          return this.logs.filter((log2) => {
-            return criteria.test(log2.toString());
+          return this.logs.filter((log) => {
+            return criteria.test(log.toString());
           });
         }
         if (typeof criteria === "object" && criteria !== null) {
@@ -13539,13 +13539,13 @@ var require_mock_call_history = __commonJS({
         this.logs = [];
       }
       [kMockCallHistoryAddLog](requestInit) {
-        const log2 = new MockCallHistoryLog(requestInit);
-        this.logs.push(log2);
-        return log2;
+        const log = new MockCallHistoryLog(requestInit);
+        this.logs.push(log);
+        return log;
       }
       *[Symbol.iterator]() {
-        for (const log2 of this.calls()) {
-          yield log2;
+        for (const log of this.calls()) {
+          yield log;
         }
       }
     };
@@ -15141,21 +15141,21 @@ var require_dns = __commonJS({
       }
       return false;
     }
-    function withHostHeader(host2, headers) {
+    function withHostHeader(host, headers) {
       const normalizedHeaders = normalizeHeaders(headers);
       if (hasHostHeader(normalizedHeaders)) {
         return normalizedHeaders;
       }
       if (Array.isArray(normalizedHeaders)) {
-        return ["host", host2, ...normalizedHeaders];
+        return ["host", host, ...normalizedHeaders];
       }
       if (normalizedHeaders && typeof normalizedHeaders === "object") {
         return {
-          host: host2,
+          host,
           ...normalizedHeaders
         };
       }
-      return { host: host2 };
+      return { host };
     }
     var DNSStorage = class {
       #maxItems = 0;
@@ -33946,12 +33946,12 @@ var require_protobufjs = __commonJS({
   }
 });
 
-// arbiter-cursor/plugin/monitor/launch.mjs
+// arbiter-codex/src/launcher.ts
 import { parseArgs } from "node:util";
 import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync7, readFileSync as readFileSync15 } from "node:fs";
-import { join as join20 } from "node:path";
+import { join as join19 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-import { homedir as homedir11 } from "node:os";
+import { homedir as homedir10 } from "node:os";
 
 // arbiter-core/src/daemon/monitor-assembly.ts
 import {
@@ -34511,9 +34511,9 @@ function writeHeartbeat(runDir, pid, nowMs) {
   writeFileSync2(join3(runDir, HEARTBEAT_FILE), `${pid} ${nowMs}`, { encoding: "utf8", mode: 384 });
 }
 function readHeartbeat(runDir) {
-  const [pid, at, ...rest] = (ownerOnlyText(join3(runDir, HEARTBEAT_FILE)) ?? "").split(" ").map(Number);
-  if (pid === void 0 || at === void 0 || rest.length > 0) return null;
-  return Number.isInteger(pid) && Number.isInteger(at) && at > 0 ? { pid, at } : null;
+  const [pid, at2, ...rest] = (ownerOnlyText(join3(runDir, HEARTBEAT_FILE)) ?? "").split(" ").map(Number);
+  if (pid === void 0 || at2 === void 0 || rest.length > 0) return null;
+  return Number.isInteger(pid) && Number.isInteger(at2) && at2 > 0 ? { pid, at: at2 } : null;
 }
 function listenOnPipe(server, path) {
   return new Promise((resolve) => {
@@ -34956,8 +34956,8 @@ function currentOwner(platform, env = process.env) {
 
 // arbiter-core/src/daemon/routes-introspect.ts
 var _config = null;
-function configureIntrospect(config3) {
-  _config = config3;
+function configureIntrospect(config2) {
+  _config = config2;
 }
 function setBundleRevision(rev) {
   if (_config) _config.bundleRevision = rev;
@@ -35100,7 +35100,7 @@ var AlreadyRunningError = class extends Error {
 };
 var VALID_EVENTS = /* @__PURE__ */ new Set(["screen", "enforce", "evidence", "verify"]);
 async function startDaemon(opts) {
-  const log2 = opts.log ?? ((msg) => console.error(`[arbiter-daemon] ${msg}`));
+  const log = opts.log ?? ((msg) => console.error(`[arbiter-daemon] ${msg}`));
   const handlers = /* @__PURE__ */ new Map();
   const extraRoutes = /* @__PURE__ */ new Map();
   for (const route of opts.extraRoutes ?? []) {
@@ -35132,7 +35132,7 @@ async function startDaemon(opts) {
         return;
       }
       const deadline = setTimeout(() => {
-        log2(`extra route ${url2.split("?", 1)[0]} passed its ${routeLimits.deadlineMs}ms deadline`);
+        log(`extra route ${url2.split("?", 1)[0]} passed its ${routeLimits.deadlineMs}ms deadline`);
         failClosed(res, 503, "Request timed out");
       }, routeLimits.deadlineMs);
       res.once("close", () => clearTimeout(deadline));
@@ -35222,7 +35222,7 @@ async function startDaemon(opts) {
               try {
                 opts.onHook(event, body, principal);
               } catch (err) {
-                log2(`onHook observer error (ignored): ${String(err)}`);
+                log(`onHook observer error (ignored): ${String(err)}`);
               }
             }
             const ctx = {
@@ -35232,13 +35232,13 @@ async function startDaemon(opts) {
               replyError: (statusCode, message) => sendJson2(res, statusCode, { error: message })
             };
             handler(ctx).catch((err) => {
-              log2(`Handler error on ${event}: ${String(err)}`);
+              log(`Handler error on ${event}: ${String(err)}`);
               if (!res.writableEnded) {
                 sendJson2(res, 500, { error: "Internal handler error" });
               }
             });
           }).catch((err) => {
-            log2(`Body read error: ${String(err)}`);
+            log(`Body read error: ${String(err)}`);
             if (!res.writableEnded) sendJson2(res, 500, { error: "Failed to read request body" });
           });
         }));
@@ -35247,10 +35247,10 @@ async function startDaemon(opts) {
     }
     sendJson2(res, 404, { error: "Not found" });
   }
-  const host2 = opts.host ?? "127.0.0.1";
+  const host = opts.host ?? "127.0.0.1";
   const listener = (req, res) => {
     void dispatch(req, res).catch((err) => {
-      log2(`dispatch error: ${String(err)}`);
+      log(`dispatch error: ${String(err)}`);
       failClosed(res, 500, "Internal server error");
     });
   };
@@ -35272,7 +35272,7 @@ async function startDaemon(opts) {
       if (bound.reason === "held") throw new AlreadyRunningError(bound.path);
       throw new Error(`Unix socket bind failed (${bound.reason}): ${bound.path}`);
     }
-    log2(`Listening on ${bound.path}`);
+    log(`Listening on ${bound.path}`);
   } else if (opts.pipe !== void 0) {
     if (!opts.ipcAuth) throw new TypeError("a daemon on a named pipe needs ipcAuth");
     const keys = opts.ipcAuth.keys;
@@ -35291,7 +35291,7 @@ async function startDaemon(opts) {
       },
       exclusive: { hold: holdExclusive, isHeld: isHeldExclusive },
       sleep: processes.sleep,
-      onEvent: (event) => log2(`[arbiter] ${JSON.stringify(event)}`),
+      onEvent: (event) => log(`[arbiter] ${JSON.stringify(event)}`),
       now: Date.now,
       pid: process.pid,
       ...opts.pipe.deps
@@ -35306,14 +35306,14 @@ async function startDaemon(opts) {
       try {
         writeHeartbeat(runDir, process.pid, Date.now());
       } catch (err) {
-        log2(`heartbeat write failed: ${String(err)}`);
+        log(`heartbeat write failed: ${String(err)}`);
       }
     }, opts.pipe.heartbeatMs ?? HEARTBEAT_INTERVAL_MS);
     heartbeat.unref();
-    log2(`Listening on ${bound.path}`);
+    log(`Listening on ${bound.path}`);
   } else {
-    port = await bindTcp(server, opts.port ?? DEFAULT_DAEMON_PORT, host2);
-    log2(`Listening on ${host2}:${port}`);
+    port = await bindTcp(server, opts.port ?? DEFAULT_DAEMON_PORT, host);
+    log(`Listening on ${host}:${port}`);
   }
   return {
     server,
@@ -35341,18 +35341,18 @@ function hasAllowedHost(req, allowedHosts) {
   return allowedHosts.includes(normalizeHost(rawHost));
 }
 function normalizeHost(raw) {
-  let host2 = raw.trim().toLowerCase();
-  if (host2.startsWith("[")) {
-    const end = host2.indexOf("]");
-    host2 = end !== -1 ? host2.slice(1, end) : host2.slice(1);
+  let host = raw.trim().toLowerCase();
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]");
+    host = end !== -1 ? host.slice(1, end) : host.slice(1);
   } else {
-    const firstColon = host2.indexOf(":");
-    if (firstColon !== -1 && host2.indexOf(":", firstColon + 1) === -1) {
-      host2 = host2.slice(0, firstColon);
+    const firstColon = host.indexOf(":");
+    if (firstColon !== -1 && host.indexOf(":", firstColon + 1) === -1) {
+      host = host.slice(0, firstColon);
     }
   }
-  if (host2.endsWith(".")) host2 = host2.slice(0, -1);
-  return host2;
+  if (host.endsWith(".")) host = host.slice(0, -1);
+  return host;
 }
 function sendJson2(res, statusCode, payload) {
   const body = JSON.stringify(payload);
@@ -35396,11 +35396,11 @@ function readBodyBytes(req, limitBytes = Infinity) {
 function readBody(req) {
   return readBodyBytes(req).then((raw) => raw.toString("utf8"));
 }
-async function bindTcp(server, port, host2) {
+async function bindTcp(server, port, host) {
   try {
     await new Promise((resolve, reject) => {
       server.once("error", reject);
-      server.listen(port, host2, resolve);
+      server.listen(port, host, resolve);
     });
   } catch (err) {
     server.removeAllListeners("error");
@@ -39929,7 +39929,7 @@ function attachSchema(issues, start, inst) {
     (_a3 = issues[i]).schema ?? (_a3.schema = inst);
   }
 }
-function finalizeIssue(iss, ctx, config3) {
+function finalizeIssue(iss, ctx, config2) {
   var _a3;
   const traits = iss.inst?._zod?.traits;
   if (traits?.has("$ZodType")) {
@@ -39939,7 +39939,7 @@ function finalizeIssue(iss, ctx, config3) {
       iss.schema = iss.inst;
   }
   const schemaError = iss.schema !== iss.inst ? iss.schema?._zod.def?.error : void 0;
-  const message = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config3.customError?.(iss)) ?? unwrapMessage(config3.localeError?.(iss)) ?? "Invalid input";
+  const message = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
   const full = {};
   for (const k of Object.keys(iss)) {
     if (k === "inst" || k === "schema" || k === "continue" || k === "input" || k === "__proto__")
@@ -58511,6 +58511,10 @@ var ArbiterConfigSchema = external_exports.object({
    *    covers a normal cold start, not a persistent failure.
    */
   enforcementMode: external_exports.enum(["cooperative", "strict"]).default("cooperative"),
+  /** The daemon may download OPA when the machine has no valid copy. Not set: the launcher decides (Antigravity: no). A project file cannot set it. */
+  opaDownload: external_exports.boolean().optional(),
+  /** The LangGuard server may change enforcementMode on this machine. Not set: the launcher decides (Antigravity: no). A project file cannot set it. */
+  remoteModeChange: external_exports.boolean().optional(),
   /**
    * Per-client (per-session) daemon-token rollout flag (per-client-tokens plan §7).
    * RESERVED FOR PHASE B — inert in Phase A: no code reads this field yet.
@@ -58658,15 +58662,15 @@ function parsePartial(raw) {
   return result.data;
 }
 var HOSTED_CLIENT_TOKENS_VALUES = ["off", "accept", "require"];
-function applyEnvOverrides(config3, env) {
+function applyEnvOverrides(config2, env) {
   const raw = env["ARBITER_HOSTED_CLIENT_TOKENS"]?.trim();
-  if (!raw) return config3;
+  if (!raw) return config2;
   if (!HOSTED_CLIENT_TOKENS_VALUES.includes(raw)) {
     throw new Error(
       `ARBITER_HOSTED_CLIENT_TOKENS must be one of ${HOSTED_CLIENT_TOKENS_VALUES.join("|")} (got "${raw}")`
     );
   }
-  return { ...config3, hostedClientTokens: raw };
+  return { ...config2, hostedClientTokens: raw };
 }
 function loadConfig(opts = {}) {
   const env = opts.env ?? process.env;
@@ -58754,6 +58758,7 @@ var ArbiterCommandExecutor = class {
   async execute(cmd) {
     switch (cmd.type) {
       case "set_enforcement_mode":
+        if (this.opts.allowModeChange === false) return { outcome: "ignored", detail: "remoteModeChange is off on this machine" };
         return this.applyEnforcementMode(cmd);
       case "refresh_bundle":
         return this.applyRefreshBundle();
@@ -59196,8 +59201,8 @@ function defaultReadMachineId(platform) {
       return null;
   }
 }
-function derive(seed, host2) {
-  return createHash4("sha256").update(`${seed}|${host2}`).digest("hex").slice(0, 32);
+function derive(seed, host) {
+  return createHash4("sha256").update(`${seed}|${host}`).digest("hex").slice(0, 32);
 }
 function tryRead(path) {
   try {
@@ -59212,23 +59217,23 @@ function getOrCreateInstallId(opts = {}) {
   const existing = tryRead(path);
   if (existing) return existing;
   const platform = opts.platform ?? process.platform;
-  const host2 = (opts.hostname ?? osHostname)();
+  const host = (opts.hostname ?? osHostname)();
   const readMachineId = opts.readMachineId ?? defaultReadMachineId;
   const randomSeed = opts.randomSeed ?? randomUUID;
   const machineId = safeMachineId(readMachineId, platform, opts.log);
   const seed = machineId ?? randomSeed();
-  const id = derive(seed, host2);
+  const id = derive(seed, host);
   return persistExclusive(path, id, opts.log);
 }
-function safeMachineId(readMachineId, platform, log2) {
+function safeMachineId(readMachineId, platform, log) {
   try {
     return readMachineId(platform);
   } catch (err) {
-    log2?.(`[arbiter] machine-id read failed (using random fallback): ${String(err)}`);
+    log?.(`[arbiter] machine-id read failed (using random fallback): ${String(err)}`);
     return null;
   }
 }
-function persistExclusive(path, id, log2) {
+function persistExclusive(path, id, log) {
   try {
     mkdirSync4(dirname5(path), { recursive: true });
   } catch {
@@ -59242,7 +59247,7 @@ function persistExclusive(path, id, log2) {
       const winner = tryRead(path);
       if (winner) return winner;
     }
-    log2?.(`[arbiter] install-id persist failed (using in-memory id): ${String(err)}`);
+    log?.(`[arbiter] install-id persist failed (using in-memory id): ${String(err)}`);
     return id;
   }
 }
@@ -59569,9 +59574,9 @@ var SessionStore = class {
   addUserHosts(sessionId, hosts) {
     const e = this.touch(sessionId);
     let added = false;
-    for (const host2 of hosts) {
-      if (!e.userHosts.delete(host2)) added = true;
-      e.userHosts.add(host2);
+    for (const host of hosts) {
+      if (!e.userHosts.delete(host)) added = true;
+      e.userHosts.add(host);
     }
     for (const oldest of e.userHosts) {
       if (e.userHosts.size <= this.maxUserHosts) break;
@@ -60119,8 +60124,8 @@ function sha256Hex2(text2) {
   view.setUint32(total - 4, bytes.length * 8 >>> 0);
   const h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
   const w = new Uint32Array(64);
-  for (let at = 0; at < total; at += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(at + i * 4);
+  for (let at2 = 0; at2 < total; at2 += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(at2 + i * 4);
     for (let i = 16; i < 64; i++) {
       const a2 = w[i - 15];
       const b2 = w[i - 2];
@@ -60145,24 +60150,24 @@ function sha256Hex2(text2) {
   }
   return [...h].map((v) => v.toString(16).padStart(8, "0")).join("");
 }
-var trimmed = (host2) => host2.trim().replace(/\/+$/, "").toLowerCase();
-var hostHash = (host2) => sha256Hex2(trimmed(host2)).slice(0, 16);
+var trimmed = (host) => host.trim().replace(/\/+$/, "").toLowerCase();
+var hostHash = (host) => sha256Hex2(trimmed(host)).slice(0, 16);
 var opaDir = (home) => `${home.replace(/\/+$/, "")}/.config/arbiter/opa`;
-var opaSocketPath = (home, host2) => `${opaDir(home)}/${hostHash(host2)}.sock`;
-var opaLogPath = (home, host2) => `${opaDir(home)}/${hostHash(host2)}.log`;
-var opaPersistDir = (home, host2) => `${opaDir(home)}/${hostHash(host2)}.bundles`;
-var opaStartLockPath = (home, host2) => `${opaDir(home)}/${hostHash(host2)}.start`;
+var opaSocketPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.sock`;
+var opaLogPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.log`;
+var opaPersistDir = (home, host) => `${opaDir(home)}/${hostHash(host)}.bundles`;
+var opaStartLockPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.start`;
 var socketPathFits = (path) => new TextEncoder().encode(path).length < SOCKET_PATH_LIMIT2;
 var opaKeyFingerprint = (publicKeyPem) => `fp-${sha256Hex2(publicKeyPem.trim()).slice(0, 16)}`;
 var OPA_AUTHZ_INSTANCE_LABEL = "arbiter_instance";
 var OPA_AUTHZ_DIGEST_LABEL = "arbiter_authz";
 var envRef = (name) => `\${${name}}`;
 function opaLaunchArgs(options) {
-  const host2 = options.host.trim().replace(/\/+$/, "");
+  const host = options.host.trim().replace(/\/+$/, "");
   const bundle = `bundles.${OPA_BUNDLE}`;
   const service = `services.${OPA_SERVICE}`;
   const sets = [
-    `${service}.url=${host2}/api/arbiter`,
+    `${service}.url=${host}/api/arbiter`,
     `${service}.credentials.bearer.token=${envRef(options.bearerEnv)}`,
     `${service}.headers.${OPA_BUNDLE_PROFILE_HEADER}=${OPA_BUNDLE_PROFILE_LOCAL}`,
     `${bundle}.service=${OPA_SERVICE}`,
@@ -60221,9 +60226,9 @@ var ASSETS = {
   "Linux arm64": "opa_linux_arm64_static"
 };
 var isPublicKey = (value) => typeof value === "string" && value.includes("PUBLIC KEY");
-function heldSigningOf(stored, host2) {
+function heldSigningOf(stored, host) {
   const { host: from, scope, key } = typeof stored === "object" && stored !== null ? stored : {};
-  return from === host2 && typeof scope === "string" && SCOPE_SHAPE.test(scope) && isPublicKey(key) ? { key, scope } : null;
+  return from === host && typeof scope === "string" && SCOPE_SHAPE.test(scope) && isPublicKey(key) ? { key, scope } : null;
 }
 var regexEscape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var failed = (cause) => ({ local: "off-failed", cause });
@@ -60237,9 +60242,9 @@ async function within(io, work, ms) {
   }
 }
 var settle2 = (io, ms) => io.sleep(ms, new AbortController().signal).catch(() => void 0);
-async function ran(io, argv2, init) {
+async function ran(io, argv, init) {
   try {
-    return await io.run(argv2, init);
+    return await io.run(argv, init);
   } catch {
     return null;
   }
@@ -60261,8 +60266,8 @@ async function opaRevision(io, socketPath) {
   }
 }
 async function sha256Of(io, path) {
-  for (const argv2 of [["shasum", "-a", "256", path], ["sha256sum", path]]) {
-    const out = await ran(io, argv2);
+  for (const argv of [["shasum", "-a", "256", path], ["sha256sum", path]]) {
+    const out = await ran(io, argv);
     const hash2 = out?.exitCode === 0 ? /^([0-9a-f]{64})\b/.exec(out.stdout.trim())?.[1] : void 0;
     if (hash2 !== void 0) return hash2;
   }
@@ -60474,8 +60479,8 @@ async function connectOpa(io, setup) {
 // arbiter-core/src/bundle/machine-opa.ts
 function nodeOpaIo() {
   return {
-    run: (argv2, init) => new Promise((resolve, reject) => {
-      const [file2, ...args] = argv2;
+    run: (argv, init) => new Promise((resolve, reject) => {
+      const [file2, ...args] = argv;
       execFile(file2, args, { env: { ...process.env, ...init?.env ?? {} }, timeout: init?.timeoutMs ?? 3e4 }, (error62, stdout, stderr) => {
         if (error62 && typeof error62.code !== "number") return reject(error62);
         resolve({ exitCode: typeof error62?.code === "number" ? error62.code : 0, stdout, stderr });
@@ -60510,14 +60515,14 @@ function nodeOpaIo() {
     now: () => Date.now()
   };
 }
-function readSigning(file2, host2) {
+function readSigning(file2, host) {
   try {
-    return heldSigningOf(JSON.parse(readFileSync13(file2, "utf8")), host2);
+    return heldSigningOf(JSON.parse(readFileSync13(file2, "utf8")), host);
   } catch {
     return null;
   }
 }
-function writeSigning(file2, host2, held) {
+function writeSigning(file2, host, held) {
   try {
     if (held === null) {
       unlinkSync6(file2);
@@ -60526,7 +60531,7 @@ function writeSigning(file2, host2, held) {
     const temp = `${file2}.${process.pid}.tmp`;
     const fd = openSync5(temp, fsConstants5.O_CREAT | fsConstants5.O_TRUNC | fsConstants5.O_WRONLY | (fsConstants5.O_NOFOLLOW ?? 0), 384);
     try {
-      writeSync5(fd, JSON.stringify({ host: host2, ...held }));
+      writeSync5(fd, JSON.stringify({ host, ...held }));
     } finally {
       closeSync5(fd);
     }
@@ -60572,10 +60577,23 @@ var MachineOpa = class {
       return false;
     }
   }
+  // connectOpa downloads a missing or changed binary, so without consent it runs only when the binary already has a pinned hash.
+  pinnedBinaryPresent() {
+    try {
+      const hash2 = createHash6("sha256").update(readFileSync13(join15(this.opts.home, ".config", "arbiter", "bin", "opa"))).digest("hex");
+      return Object.values(this.opts.checksums.assets).includes(hash2);
+    } catch {
+      return false;
+    }
+  }
   async connectOnce() {
     const held = readSigning(this.opts.signingFile, this.opts.host);
     if (!await this.signingKnown(held)) {
       this.outcome = { local: "off-failed", cause: "key-unavailable" };
+      return;
+    }
+    if (this.opts.download === false && !this.pinnedBinaryPresent()) {
+      this.outcome = { local: "off-failed", cause: "binary-missing" };
       return;
     }
     let authz = null;
@@ -61306,15 +61324,15 @@ function commandRow(command, state2, depth) {
       }
     }
   }
-  const at = commandIndex(words);
-  for (const word of words.slice(0, at)) {
+  const at2 = commandIndex(words);
+  for (const word of words.slice(0, at2)) {
     const assigned = ASSIGNMENT.exec(word)?.[1];
     const id = assigned === void 0 ? null : assignmentRow(assigned, state2);
     if (id !== null) return id;
   }
-  for (let k = 0; k < at; k++) {
+  for (let k = 0; k < at2; k++) {
     if (commandName(words[k]) !== "env") continue;
-    for (let j = k + 1; j < at; j++) {
+    for (let j = k + 1; j < at2; j++) {
       const value = words[j + 1] ?? "";
       if (words[j] === "-u" || words[j] === "--unset") {
         const id = assignmentRow(value, state2);
@@ -61328,9 +61346,9 @@ function commandRow(command, state2, depth) {
       }
     }
   }
-  if (at >= words.length) return null;
-  const name = commandName(words[at]);
-  const args = words.slice(at + 1);
+  if (at2 >= words.length) return null;
+  const name = commandName(words[at2]);
+  const args = words.slice(at2 + 1);
   if (depth < MAX_SCRIPT_DEPTH) {
     if (name === "eval") return scriptRow(args.join(" "), state2, depth + 1);
     if (SHELLS.has(name)) {
@@ -61679,12 +61697,12 @@ function gatedNativeTools(harness) {
 var ALL_GATED_NATIVE_TOOLS = [...new Set(Object.values(GATED_NATIVE_TOOLS).flat())];
 
 // arbiter-core/src/daemon/native-gate-hint.ts
-function nativeGateHint({ config: config3, policies, classifier }) {
+function nativeGateHint({ config: config2, policies, classifier }) {
   const hint = { enforce: [], record: [] };
-  if (config3.nativeAutoAllow) return hint;
-  const ownEntries = config3.catastrophicDenyList.some((entry) => !DEFAULT_CATASTROPHIC_DENY_LIST.includes(entry));
+  if (config2.nativeAutoAllow) return hint;
+  const ownEntries = config2.catastrophicDenyList.some((entry) => !DEFAULT_CATASTROPHIC_DENY_LIST.includes(entry));
   for (const tool of ALL_GATED_NATIVE_TOOLS) {
-    if (policies?.has(tool) || config3.nativeClassifier === "enforce" || ownEntries && tool === NATIVE_SHELL_TOOL) hint.enforce.push(tool);
+    if (policies?.has(tool) || config2.nativeClassifier === "enforce" || ownEntries && tool === NATIVE_SHELL_TOOL) hint.enforce.push(tool);
     else if (classifier) hint.record.push(tool);
   }
   return hint;
@@ -61716,22 +61734,22 @@ var throwingRegisterHooks = () => {
     "assembleMonitor requires deps.registerArbiterClaudeHooks \u2014 inject the harness adapter (registerArbiterClaudeHooks / registerArbiterCursorHooks / \u2026). Core has no default: a daemon without hook handlers would silently fail open on /hook/*."
   );
 };
-function daemonStatePath(dataDir2) {
-  return join18(dataDir2, "daemon-state.json");
+function daemonStatePath(dataDir) {
+  return join18(dataDir, "daemon-state.json");
 }
-function writeDaemonState(dataDir2, state2) {
-  mkdirSync6(dataDir2, { recursive: true });
-  const tmpDir = mkdtempSync5(join18(dataDir2, ".arbiter-state-tmp-"));
+function writeDaemonState(dataDir, state2) {
+  mkdirSync6(dataDir, { recursive: true });
+  const tmpDir = mkdtempSync5(join18(dataDir, ".arbiter-state-tmp-"));
   const tmpFile = join18(tmpDir, "daemon-state.json");
   writeFileSync6(tmpFile, JSON.stringify(state2, null, 2), { encoding: "utf8", mode: 384 });
-  renameSync8(tmpFile, daemonStatePath(dataDir2));
+  renameSync8(tmpFile, daemonStatePath(dataDir));
   try {
     rmSync8(tmpDir, { recursive: true, force: true });
   } catch {
   }
 }
 async function assembleMonitor(opts) {
-  const log2 = opts.log ?? (() => {
+  const log = opts.log ?? (() => {
   });
   const env = opts.env ?? process.env;
   const deps = {
@@ -61775,7 +61793,7 @@ async function assembleMonitor(opts) {
     if (opts.host !== void 0) assertSecureUrl(opts.host);
   } catch (err) {
     const reason = `Invalid host "${opts.host}": ${String(err?.message ?? err)}`;
-    log2(reason);
+    log(reason);
     writeErrorState(reason);
     return { mode: "error", port, error: reason, stop: async () => {
     } };
@@ -61786,7 +61804,7 @@ async function assembleMonitor(opts) {
   try {
     installId = getOrCreateInstallId();
   } catch (e) {
-    log2(`install-id resolution failed (management telemetry degraded): ${String(e)}`);
+    log(`install-id resolution failed (management telemetry degraded): ${String(e)}`);
     installId = void 0;
   }
   const harnessTracker = new ActiveHarnessTracker();
@@ -61809,7 +61827,7 @@ async function assembleMonitor(opts) {
   };
   const deviceQuarantine = enableDeviceQuarantine({
     path: quarantineMarkerPath(env),
-    log: (m) => log2(m)
+    log: (m) => log(m)
   });
   enableSelfProtection({ env, pids: [process.pid], port });
   const aiAppId = (env["ARBITER_AI_APP_ID"] ?? "").trim() || void 0;
@@ -61819,7 +61837,7 @@ async function assembleMonitor(opts) {
     const acl = deps.secureRunDir(runDir);
     if (acl.ok) keyRotation = acl.keyRotation;
     else {
-      log2(
+      log(
         `[arbiter] {"event":"dir_unverified","severity":"error","dir":${JSON.stringify(runDir)},${JSON.stringify(acl).slice(1, -1)},"detail":"only this user, SYSTEM and Administrators may have access to the run directory; hooks block until it is so"}`
       );
       const reason = `Run directory ACL not verified (${acl.reason}): ${runDir}`;
@@ -61830,7 +61848,7 @@ async function assembleMonitor(opts) {
   }
   const ipcKey = keyRotation ? { ok: true, key: randomBytes4(32).toString("hex"), dir: runDirPath(env) } : deps.loadOrCreateIpcKey();
   if (!ipcKey.ok) {
-    log2(
+    log(
       `[arbiter] {"event":"ipc_key_unavailable","severity":"error","reason":"${ipcKey.reason}","dir":${JSON.stringify(ipcKey.dir)},"detail":"the run directory must be a directory of this user with mode 0700; hooks block until it is"}`
     );
     const reason = `IPC key unavailable (${ipcKey.reason}): ${ipcKey.dir}`;
@@ -61847,7 +61865,7 @@ async function assembleMonitor(opts) {
     const nowMs = deps.now();
     if (lastRefusedLogMs !== 0 && nowMs - lastRefusedLogMs < 6e4) return;
     lastRefusedLogMs = nowMs;
-    log2(`[arbiter] {"event":"ipc_auth_failed","severity":"warn","reason":"${reason}"}`);
+    log(`[arbiter] {"event":"ipc_auth_failed","severity":"warn","reason":"${reason}"}`);
   };
   const transport = onSocket ? "unix" : "pipe";
   const ipcAuth = { keys: ipcKeys, verifier: new IpcRequestVerifier(ipcKeys, { now: deps.now }), onRefused };
@@ -61873,7 +61891,7 @@ async function assembleMonitor(opts) {
       platform: deps.platform,
       deps: deps.legacyDeps(ipcKeys)
     });
-    if (legacy.kind !== "none") log2(`[arbiter] {"event":"legacy_daemon",${JSON.stringify(legacy).slice(1, -1)}}`);
+    if (legacy.kind !== "none") log(`[arbiter] {"event":"legacy_daemon",${JSON.stringify(legacy).slice(1, -1)}}`);
   }
   const listenFd = onSocket ? activationFd(env) : void 0;
   let handle;
@@ -61881,22 +61899,22 @@ async function assembleMonitor(opts) {
     handle = await deps.startDaemon({
       ...onSocket ? { socketPath: resolveSocketPath(env, ipcKey.dir, port) } : { pipe: { runDir: ipcKey.dir, ...rotation ? { deps: { rotation } } : {} } },
       ...listenFd !== void 0 ? { listenFd } : {},
-      log: log2,
+      log,
       onHook,
       quarantineReplyField: () => deviceQuarantine.replyField(),
       ipcAuth
     });
   } catch (err) {
     if (err instanceof PipeConflictError) {
-      log2(`[arbiter] {"event":"pipe_conflict","severity":"error","tried":${JSON.stringify(err.tried)}}`);
+      log(`[arbiter] {"event":"pipe_conflict","severity":"error","tried":${JSON.stringify(err.tried)}}`);
     }
     if (err instanceof AlreadyRunningError) {
-      log2(`${err.endpoint} already owned \u2014 this session is a passive standby.`);
+      log(`${err.endpoint} already owned \u2014 this session is a passive standby.`);
       return { mode: "standby", port, stop: async () => {
       } };
     }
     const reason = `Daemon bind failed: ${String(err?.message ?? err)}`;
-    log2(reason);
+    log(reason);
     writeErrorState(reason);
     return { mode: "error", port, error: reason, stop: async () => {
     } };
@@ -61916,7 +61934,7 @@ async function assembleMonitor(opts) {
         ...patch
       });
     } catch (e) {
-      log2(`state write failed: ${String(e)}`);
+      log(`state write failed: ${String(e)}`);
     }
   };
   writeOwnerState({ ready: false });
@@ -61927,7 +61945,7 @@ async function assembleMonitor(opts) {
   let stopped = false;
   let machineOpa;
   try {
-    const config3 = opts.enforcementMode ? { ...deps.loadConfig(), enforcementMode: opts.enforcementMode } : deps.loadConfig();
+    const config2 = opts.enforcementMode ? { ...deps.loadConfig(), enforcementMode: opts.enforcementMode } : deps.loadConfig();
     let cachedRevision = "";
     try {
       cachedRevision = getCachedRevision(tenant, bundleCacheDir);
@@ -61935,7 +61953,7 @@ async function assembleMonitor(opts) {
       cachedRevision = "";
     }
     const childEnv = opts.host === void 0 ? env : { ...env, ARBITER_SERVER_URL: opts.host, ARBITER_GRAIL_ENDPOINT: opts.host };
-    const sessionStore = new SessionStore({ stopBlockCap: config3.stopBlockCap });
+    const sessionStore = new SessionStore({ stopBlockCap: config2.stopBlockCap });
     configureIntrospect({ store: sessionStore, port, bundleRevision: cachedRevision });
     if (opts.machineOpa && onSocket && opts.host !== void 0) {
       machineOpa = deps.makeMachineOpa({
@@ -61946,7 +61964,8 @@ async function assembleMonitor(opts) {
         checksums: opts.machineOpa.checksums,
         signingFile: signingFileIn(ipcKey.dir),
         expectedRevision: () => cachedManifestRevision(tenant, bundleCacheDir),
-        log: log2
+        download: config2.opaDownload !== false,
+        log
       });
     }
     const localTier = machineOpa;
@@ -61955,10 +61974,10 @@ async function assembleMonitor(opts) {
       handle,
       lockfile: { bundle_revision: cachedRevision },
       store: sessionStore,
-      config: config3,
+      config: config2,
       env: childEnv,
-      log: log2,
-      warn: log2,
+      log,
+      warn: log,
       // The seam that swaps the entire OAuth stack for a constant provider (§2a).
       // REMOTE credential — intentionally the lgr_ tenant key (opts.apiToken), NOT the
       // loopback bearer: it authenticates the off-machine GRAIL/verdict leg.
@@ -61973,21 +61992,21 @@ async function assembleMonitor(opts) {
       bundleTenant: tenant
     });
     machineOpa?.start();
-    const host2 = opts.host;
-    if (host2 === void 0) {
-      log2("no LangGuard host (stub mode): no bundle sync and no heartbeat");
+    const host = opts.host;
+    if (host === void 0) {
+      log("no LangGuard host (stub mode): no bundle sync and no heartbeat");
     } else {
       try {
         bundleSync = deps.makeBundleSync({
-          serverUrl: host2,
+          serverUrl: host,
           // REMOTE credential — intentionally the lgr_ tenant key (opts.apiToken), NOT the
           // loopback bearer: bundle sync is an off-machine ETag pull from the SaaS host.
           bearer: opts.apiToken,
           tenant,
           bundleCacheDir,
           ...opts.pollIntervalMs !== void 0 ? { pollIntervalMs: opts.pollIntervalMs } : {},
-          onActivate: (p, r) => log2(`[bundle] activated revision=${r} (${p})`),
-          log: log2,
+          onActivate: (p, r) => log(`[bundle] activated revision=${r} (${p})`),
+          log,
           // Agent Quarantine (§8.2 steps 1–2): send the ai_app_id, store each answer.
           ...aiAppId ? { aiAppId } : {},
           onQuarantine: (answer) => deviceQuarantine.apply(answer),
@@ -61995,18 +62014,18 @@ async function assembleMonitor(opts) {
         });
         bundleSync.start();
       } catch (e) {
-        log2(`bundle sync disabled: ${String(e)}`);
+        log(`bundle sync disabled: ${String(e)}`);
         bundleSync = null;
       }
     }
     const namedByPolicy = nativeToolPolicyReader({ tenant, baseDir: bundleCacheDir });
     const writeHint = () => {
       try {
-        const hint = nativeGateHint({ config: config3, policies: namedByPolicy(), classifier: localTier?.client() !== void 0 });
+        const hint = nativeGateHint({ config: config2, policies: namedByPolicy(), classifier: localTier?.client() !== void 0 });
         if (deps.readNativeGateHint(ipcKey.dir) === JSON.stringify(hint)) return;
         deps.writeNativeGateHint(ipcKey.dir, hint);
       } catch (e) {
-        log2(`native gate hint write failed: ${String(e)}`);
+        log(`native gate hint write failed: ${String(e)}`);
       }
     };
     writeHint();
@@ -62017,36 +62036,37 @@ async function assembleMonitor(opts) {
       writeHint();
     }, heartbeatIntervalMs);
     if (typeof hbTimer.unref === "function") hbTimer.unref();
-    if (host2 !== void 0) {
+    if (host !== void 0) {
       try {
         const rt = runtime;
         const executor = installId ? new ArbiterCommandExecutor({
           installId,
-          serverUrl: host2,
+          serverUrl: host,
           tokenProvider: () => rt.tokenProvider(),
+          allowModeChange: config2.remoteModeChange !== false,
           // Hot-reload the live gate config in place (best-effort — the file is authoritative).
           onEnforcementModeChange: (mode) => {
-            config3.enforcementMode = mode;
+            config2.enforcementMode = mode;
           },
           // BundleSync re-pull is a harmless no-op until the bundle builder lands (GET
           // /api/arbiter/bundle still 503s); we log the trigger without double-arming the timer.
-          onRefreshBundle: () => log2("[arbiter] refresh_bundle command received (no-op until bundle builder lands)"),
+          onRefreshBundle: () => log("[arbiter] refresh_bundle command received (no-op until bundle builder lands)"),
           // Cooperative self-stop.
           onRevokeSelf: () => stop(),
-          log: log2
+          log
         }) : void 0;
         stopNetworkHeartbeat = deps.startNetworkHeartbeat({
-          serverUrl: host2,
+          serverUrl: host,
           tokenProvider: runtime.tokenProvider,
           sessionId: randomUUID2(),
           version: daemonVersion,
-          log: log2,
+          log,
           ...installId ? { installId } : {},
           hostname: osHostname2(),
           platform: process.platform,
           arch: process.arch,
           ownerHarness,
-          enforcementMode: config3.enforcementMode,
+          enforcementMode: config2.enforcementMode,
           bundleRevision: () => {
             try {
               return getCachedRevision(tenant, bundleCacheDir);
@@ -62069,12 +62089,12 @@ async function assembleMonitor(opts) {
           ...executor ? { onCommands: (cmds) => executor.handleAll(cmds) } : {}
         });
       } catch (e) {
-        log2(`network heartbeat wiring failed (management telemetry disabled): ${String(e)}`);
+        log(`network heartbeat wiring failed (management telemetry disabled): ${String(e)}`);
       }
     }
   } catch (err) {
     const reason = `monitor init failed after bind: ${String(err?.message ?? err)}`;
-    log2(reason);
+    log(reason);
     writeErrorState(reason);
     if (hbTimer) clearInterval(hbTimer);
     try {
@@ -62101,27 +62121,27 @@ async function assembleMonitor(opts) {
     try {
       finalHeartbeat = stopNetworkHeartbeat?.();
     } catch (e) {
-      log2(`network heartbeat stop error: ${String(e)}`);
+      log(`network heartbeat stop error: ${String(e)}`);
     }
     writeOwnerState({ ready: false, error: "stopped" });
     try {
       await runtime?.stop();
     } catch (e) {
-      log2(`runtime.stop error: ${String(e)}`);
+      log(`runtime.stop error: ${String(e)}`);
     }
     try {
       bundleSync?.stop();
     } catch (e) {
-      log2(`bundleSync.stop error: ${String(e)}`);
+      log(`bundleSync.stop error: ${String(e)}`);
     }
     await finalHeartbeat?.catch(() => {
     });
     try {
       await handle.close();
     } catch (e) {
-      log2(`handle.close error: ${String(e)}`);
+      log(`handle.close error: ${String(e)}`);
     }
-    log2("monitor stopped (audit tail drained).");
+    log("monitor stopped (audit tail drained).");
   };
   return { mode: "owner", port, stop };
 }
@@ -62135,17 +62155,17 @@ function installGlobalProxyDispatcher() {
 }
 
 // arbiter-core/src/config/server-credential.ts
-function resolveServerApiKey(config3, env = process.env) {
+function resolveServerApiKey(config2, env = process.env) {
   const fromEnv = env["LANGGUARD_API_KEY"]?.trim();
   if (fromEnv) return fromEnv;
-  return config3.apiKey;
+  return config2.apiKey;
 }
-function resolveServerHost(config3, env = process.env) {
+function resolveServerHost(config2, env = process.env) {
   const fromServerUrl = env["ARBITER_SERVER_URL"]?.trim();
   if (fromServerUrl) return fromServerUrl;
   const fromEnv = env["LANGGUARD_HOST"]?.trim();
   if (fromEnv) return fromEnv;
-  return config3.host;
+  return config2.host;
 }
 var SERVER_HOST_NOT_SET = "LangGuard host not set: set ARBITER_SERVER_URL or LANGGUARD_HOST, or host: in ~/.config/arbiter/config.yaml.";
 
@@ -62330,6 +62350,54 @@ var RemoteArbiterClient = class {
 // arbiter-core/src/audit/grail-reporter.ts
 var import_undici8 = __toESM(require_undici(), 1);
 
+// arbiter-core/src/contract/redact.ts
+var GONE = "[REDACTED]";
+var START = String.raw`(?:(?<=\\[nrt])|(?<![A-Za-z0-9])(?!(?<=\\)[nrt]))`;
+var at = (source, flags = "") => new RegExp(START + source, `g${flags}`);
+var SECRET_NAME = "(?:passw(?:or)?d|passphrase|pwd(?=\\s{0,8}=\\s{0,8}[^/\\s])|secret|token|credentials?|(?:api|access|private|account|secret)[_-]?key)";
+var SECRETS = [
+  [/-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----(?:[^"'`]{0,16384}?-----END [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----|(?:\\{1,4}[nrt]|[A-Za-z0-9+/=\s]){0,16384})/g, GONE],
+  [/(:\/\/)[^\s/?#@:"'`\\<>]{0,128}:[^\s/?#@"'`\\<>]{1,256}@/g, `$1${GONE}@`],
+  [at("eyJ[\\w-]{8,4096}(?:\\.[\\w-]{1,8192}){1,4}"), GONE],
+  [at("(?:A[KS]IA[0-9A-Z]{8,16}|gh[opusr]_\\w{8,255}|github_pat_\\w{8,255}|glpat-[\\w-]{8,255}|xox[a-z]-[\\w-]{8,255}|[sr]k_(?:live|test)_\\w{8,255}|AIza[\\w-]{20,64}|npm_\\w{20,64}|hf_\\w{20,64}|lgr_[\\w-]{8,255}|sk-(?=[\\w-]{0,255}\\d)[\\w-]{20,255})"), GONE],
+  [/(authorization\\{0,4}["']?\s{0,8}[:=]\s{0,8}\\{0,4}["']?(?:[a-z]{1,16}\s{1,8})?)[\w.~+/=-]{8,8192}/gi, `$1${GONE}`],
+  [/\b(bearer|basic)(\s{1,8})(?=[\w.~+/-]{0,255}\d)[\w.~+/=-]{12,8192}/gi, `$1$2${GONE}`],
+  [/([?&]sig=)[\w%+/=-]{16,512}/g, `$1${GONE}`],
+  [new RegExp(`(${SECRET_NAME}\\\\{0,4}["'\`]?\\s{0,8}(?::=|=>|[:=])\\s{0,8}\\\\{0,4}["'\`])[^"'\`\\\\]{4,2048}`, "gi"), `$1${GONE}`],
+  [
+    new RegExp(`(${SECRET_NAME}\\\\{0,4}["'\`]?\\s{0,8}(?::=|=>|[:=])\\s{0,8})([^\\s"'\`,;&|<>(){}\\[\\]\\\\$%]{8,512})(?=[\\s"'\`,;&|<>){}\\]\\\\]|$)`, "gi"),
+    // A bare number in JSON must stay a number, or the server cannot read the arguments.
+    (_match, name, value) => name + (/^[\d.eE+-]+$/.test(value) ? "0" : GONE)
+  ]
+];
+function isIban(text2) {
+  const compact = text2.replace(/ /g, "");
+  let rest = 0;
+  for (const char of compact.slice(4) + compact.slice(0, 4)) rest = Number(`${rest}${parseInt(char, 36)}`) % 97;
+  return rest === 1;
+}
+var PERSONAL = [
+  [at("[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\\b"), (match) => isIban(match) ? "GB82WEST12345698765432" : match],
+  [at("(?!000|666|9\\d{2})\\d{3}-(?!00)\\d{2}-(?!0000)\\d{4}\\b"), "219-09-9999"],
+  [at("(?:4\\d{3}|5[1-5]\\d{2}|3[47]\\d{2}|6(?:011|5\\d{2}))[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{1,7}\\b"), "4111111111111111"],
+  [at("(?:\\+?1[-.\\s]?)?(?:\\(\\d{3}\\)\\s{0,4}\\d{3}[-.\\s]?|\\(?\\d{3}\\)?[-.\\s]\\d{3}[-.\\s])\\d{4}\\b"), "555-555-0100"],
+  [at("\\+[1-9]\\d{6,14}\\b"), "+15555550100"],
+  [at("[A-Z]\\d{3}-\\d{4}-\\d{4}\\b"), "A000-0000-0000"],
+  [at("((?:dob|date[_ ]?of[_ ]?birth|birth[_ ]?date|born)\\s{0,8}[:=]?\\s{0,8})\\d{1,4}[-/]\\d{1,2}[-/]\\d{1,4}\\b", "i"), "$11900-01-01"],
+  [at("((?:SIN|Social Insurance(?: Number)?|TFN)\\s{0,8}[:=#]?\\s{0,8})\\d{3}[-\\s]?\\d{3}[-\\s]?\\d{2,3}\\b", "i"), "$1000-000-000"],
+  [at("[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z]\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}\\s?[A-D]\\b"), "AA000000A"]
+];
+var EMAIL = at("[a-zA-Z0-9._%+-]{1,64}@([a-zA-Z0-9.-]{1,253}\\.[a-zA-Z]{2,24})\\b");
+var OCTET = "(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)";
+var PUBLIC_IP = at(`(?!0\\.0\\.0\\.0|127\\.|10\\.|192\\.168\\.|172\\.(?:1[6-9]|2\\d|3[01])\\.)(?:${OCTET}\\.){3}${OCTET}\\b`);
+function redactText(text2, { userId, ips = false } = {}) {
+  let out = text2;
+  for (const [pattern, to] of [...SECRETS, ...PERSONAL]) out = out.replace(pattern, to);
+  out = out.replace(EMAIL, (match, domain2) => match.toLowerCase() === userId?.toLowerCase() ? match : `redacted@${domain2}`);
+  return ips ? out.replace(PUBLIC_IP, "203.0.113.1") : out;
+}
+var wireText = (text2, maxChars, options) => redactText(text2.slice(0, maxChars * 4), options).slice(0, maxChars);
+
 // arbiter-core/src/audit/evidence-payload.ts
 function buildOtlpPayload(records) {
   const logRecords = records.map((r) => ({
@@ -62337,7 +62405,7 @@ function buildOtlpPayload(records) {
     observedTimeUnixNano: String(BigInt(Date.now()) * 1000000n),
     severityNumber: r.verdict === "BLOCK" ? 17 : r.verdict === "ASK" ? 13 : 9,
     severityText: r.verdict,
-    body: { stringValue: JSON.stringify({ verdict: r.verdict, tool: r.tool, reason: r.reason }) },
+    body: { stringValue: JSON.stringify({ verdict: r.verdict, tool: r.tool, reason: r.reason && redactText(r.reason, { userId: r.user_id }) }) },
     attributes: [
       { key: "session.id", value: { stringValue: r.session_id } },
       { key: "arbiter.verdict", value: { stringValue: r.verdict } },
@@ -62598,7 +62666,7 @@ function resolveArbiterIdentity(env = process.env) {
 }
 function buildRemoteWiring(opts) {
   const env = opts.env ?? process.env;
-  const log2 = opts.log ?? ((msg) => console.log(msg));
+  const log = opts.log ?? ((msg) => console.log(msg));
   const stubServer = env["ARBITER_STUB_SERVER"] === "1";
   const serverUrl = opts.serverUrl ?? (env["ARBITER_SERVER_URL"]?.trim() || void 0);
   if (!serverUrl && !stubServer) throw new Error(SERVER_HOST_NOT_SET);
@@ -62627,7 +62695,7 @@ function buildRemoteWiring(opts) {
     endpoint: grailEndpoint,
     tokenProvider,
     ringBufferSize: opts.config.grailRingBufferSize,
-    log: (msg) => log2(`[grail] ${msg}`)
+    log: (msg) => log(`[grail] ${msg}`)
   }) : void 0;
   return { engine, grail, serverUrl, tokenProvider, credentialProbe };
 }
@@ -62653,6 +62721,22 @@ function makeStubEngine() {
       };
     }
   };
+}
+
+// arbiter-core/plugin-lib/shim-common.mjs
+function yamlScalar(text2, key) {
+  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text2);
+  if (!m) return void 0;
+  let v = m[1].trim();
+  const q = v[0];
+  if (q === '"' || q === "'") {
+    const end = v.indexOf(q, 1);
+    return end > 0 ? v.slice(1, end) || void 0 : void 0;
+  }
+  if (v.startsWith("#")) return void 0;
+  const hash2 = v.search(/[ \t]#/);
+  if (hash2 >= 0) v = v.slice(0, hash2).trim();
+  return v || void 0;
 }
 
 // arbiter-core/src/contract/types.ts
@@ -62835,16 +62919,16 @@ var FILE_EXTENSIONS = /* @__PURE__ */ new Set([
   "snap",
   "mdx"
 ]);
-function isIPv4(host2) {
-  return IPV4.test(host2) && host2.split(".").every((part) => Number(part) <= 255);
+function isIPv4(host) {
+  return IPV4.test(host) && host.split(".").every((part) => Number(part) <= 255);
 }
-function isIPv6Literal(host2) {
-  return host2.includes(":") && /^[0-9a-f:.]+$/.test(host2) && isIPv6(host2);
+function isIPv6Literal(host) {
+  return host.includes(":") && /^[0-9a-f:.]+$/.test(host) && isIPv6(host);
 }
-function namedWord(host2) {
-  if (host2 === "localhost" || isIPv4(host2)) return true;
-  if (host2.length > 253) return false;
-  const labels = host2.split(".");
+function namedWord(host) {
+  if (host === "localhost" || isIPv4(host)) return true;
+  if (host.length > 253) return false;
+  const labels = host.split(".");
   const top = labels[labels.length - 1];
   return labels.length > 1 && TOP_LABEL.test(top) && !FILE_EXTENSIONS.has(top);
 }
@@ -62853,20 +62937,20 @@ function extractTextHosts(text2) {
   for (const [, raw] of text2.matchAll(URL_PATTERN)) {
     if (raw === void 0) continue;
     if (raw.startsWith("[")) {
-      const host2 = raw.replace(/^\[+|\]+$/g, "").toLowerCase();
-      if (isIPv6Literal(host2)) hosts.add(host2);
+      const host = raw.replace(/^\[+|\]+$/g, "").toLowerCase();
+      if (isIPv6Literal(host)) hosts.add(host);
     } else {
       const name = raw.replace(/\.$/, "");
       if (NAME.test(name)) hosts.add(name.toLowerCase());
     }
   }
   for (const [, raw] of text2.matchAll(WORD_PATTERN)) {
-    const host2 = (raw ?? "").toLowerCase();
-    if (namedWord(host2)) hosts.add(host2);
+    const host = (raw ?? "").toLowerCase();
+    if (namedWord(host)) hosts.add(host);
   }
   for (const [, raw] of text2.matchAll(IPV6_PATTERN)) {
-    const host2 = (raw ?? "").toLowerCase();
-    if (isIPv6Literal(host2)) hosts.add(host2);
+    const host = (raw ?? "").toLowerCase();
+    if (isIPv6Literal(host)) hosts.add(host);
   }
   return hosts;
 }
@@ -62955,8 +63039,11 @@ function toContentString(value) {
   return String(value);
 }
 function buildVerdictContent(input2, maxChars) {
-  const args = toContentString(input2.toolInput)?.slice(0, maxChars);
-  const output2 = toContentString(input2.toolOutput)?.slice(0, maxChars);
+  const rawArgs = toContentString(input2.toolInput);
+  const rawOutput = toContentString(input2.toolOutput);
+  const { userId } = input2;
+  const args = rawArgs && wireText(rawArgs, maxChars, { userId });
+  const output2 = rawOutput && wireText(rawOutput, maxChars, { userId, ips: true });
   if (!args && !output2) return void 0;
   return { ...args ? { args } : {}, ...output2 ? { output: output2 } : {} };
 }
@@ -62968,10 +63055,10 @@ async function runGate(input2, deps) {
   return out;
 }
 async function decide(input2, deps) {
-  const { store, remoteClient, localOpa, grail, config: config3, hookEvent } = deps;
+  const { store, remoteClient, localOpa, grail, config: config2, hookEvent } = deps;
   const ts = deps.now?.() ?? (/* @__PURE__ */ new Date()).toISOString();
   const isNativeTool = checkIsNativeTool(input2.tool);
-  const isCatastrophic = input2.catastrophicInput === true || checkIsCatastrophic(input2.tool, input2.rawTool, config3.catastrophicDenyList);
+  const isCatastrophic = input2.catastrophicInput === true || checkIsCatastrophic(input2.tool, input2.rawTool, config2.catastrophicDenyList);
   const deviceContext = deps.deviceContext === void 0 ? activeDeviceContext() : deps.deviceContext;
   if (deviceContext) {
     try {
@@ -63025,7 +63112,7 @@ async function decide(input2, deps) {
       isCatastrophic,
       violations: [],
       engineUnreachable: false,
-      mode: config3.nativeAutoAllow ? "permissive" : "enforce"
+      mode: config2.nativeAutoAllow ? "permissive" : "enforce"
     });
     const out2 = {
       verdict: composed.verdict,
@@ -63404,9 +63491,9 @@ function gitPushEntry(args, onList) {
   return null;
 }
 function entryOfCommand(words, denyList, depth) {
-  const at = commandIndex2(words);
-  const name = commandName2(words[at] ?? "");
-  const args = words.slice(at + 1);
+  const at2 = commandIndex2(words);
+  const name = commandName2(words[at2] ?? "");
+  const args = words.slice(at2 + 1);
   const onList = (entry) => denyList.includes(entry);
   if (depth < MAX_SCRIPT_DEPTH2) {
     if (name === "eval") return entryOfScript(args.join(" "), denyList, depth + 1);
@@ -63652,7 +63739,7 @@ function splitCompoundCommand(raw) {
   return subCommands.length > 0 ? subCommands : [[]];
 }
 function parseArgv(raw) {
-  const argv2 = [];
+  const argv = [];
   let i = 0;
   while (i < raw.length) {
     if (raw[i] === " " || raw[i] === "	") {
@@ -63666,7 +63753,7 @@ function parseArgv(raw) {
         tok2 += raw[i++];
       }
       i++;
-      argv2.push(tok2);
+      argv.push(tok2);
       continue;
     }
     if (raw[i] === '"') {
@@ -63682,16 +63769,16 @@ function parseArgv(raw) {
         i++;
       }
       i++;
-      argv2.push(tok2);
+      argv.push(tok2);
       continue;
     }
     let tok = "";
     while (i < raw.length && raw[i] !== " " && raw[i] !== "	" && raw[i] !== "'" && raw[i] !== '"') {
       tok += raw[i++];
     }
-    if (tok) argv2.push(tok);
+    if (tok) argv.push(tok);
   }
-  return argv2;
+  return argv;
 }
 var SHELL_WRAPPER_CMDS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 var RUNNER_PREFIXES = /* @__PURE__ */ new Set([
@@ -63711,15 +63798,15 @@ var RUNNER_PREFIXES = /* @__PURE__ */ new Set([
 function isAssignment(tok) {
   return tok.includes("=") && !tok.startsWith("-");
 }
-function stripRunnerPrefixes(argv2) {
+function stripRunnerPrefixes(argv) {
   let i = 0;
-  while (i < argv2.length && (RUNNER_PREFIXES.has(argv2[i]) || isAssignment(argv2[i]))) {
+  while (i < argv.length && (RUNNER_PREFIXES.has(argv[i]) || isAssignment(argv[i]))) {
     i++;
   }
-  return argv2.slice(i);
+  return argv.slice(i);
 }
-function expandShellWrapper(argv2, rawFull) {
-  const effective = stripRunnerPrefixes(argv2);
+function expandShellWrapper(argv, rawFull) {
+  const effective = stripRunnerPrefixes(argv);
   if (effective.length === 0) return null;
   const cmd0 = effective[0];
   if (cmd0 === "eval") {
@@ -63750,13 +63837,13 @@ function tokenizeBashCommand(command, toolName = "Bash") {
   const raw = command.trim();
   const subCommands = splitCompoundCommand(raw);
   const results = [];
-  for (const argv2 of subCommands) {
-    const expanded = expandShellWrapper(argv2, raw);
+  for (const argv of subCommands) {
+    const expanded = expandShellWrapper(argv, raw);
     if (expanded !== null && expanded.length > 0) {
-      results.push({ argv: argv2, raw, tool: toolName });
+      results.push({ argv, raw, tool: toolName });
       results.push(...expanded);
     } else {
-      results.push({ argv: argv2, raw, tool: toolName });
+      results.push({ argv, raw, tool: toolName });
     }
   }
   return results;
@@ -63903,18 +63990,18 @@ async function classifyNativeTool(toolName, toolInput, localOpa) {
   );
   return worstVerdict(verdicts);
 }
-function classifierOutcome(classifier, config3) {
+function classifierOutcome(classifier, config2) {
   const absent = classifier.action_type === "classifier_unavailable";
-  if (config3.nativeClassifier !== "enforce") {
+  if (config2.nativeClassifier !== "enforce") {
     return { verdict: "ALLOW", appliedRule: absent ? "shell_classifier_unavailable_record" : classifier.verdict === "ALLOW" ? classifier.appliedRule : "shell_record_only" };
   }
   if (absent) {
-    return config3.enforcementMode === "strict" ? { verdict: "ASK", reason: classifier.reason, appliedRule: classifier.appliedRule } : { verdict: "ALLOW", appliedRule: "shell_classifier_unavailable_fail_open" };
+    return config2.enforcementMode === "strict" ? { verdict: "ASK", reason: classifier.reason, appliedRule: classifier.appliedRule } : { verdict: "ALLOW", appliedRule: "shell_classifier_unavailable_fail_open" };
   }
   return { verdict: classifier.verdict, reason: classifier.reason, appliedRule: classifier.appliedRule };
 }
 async function decideNativeTool(call, deps) {
-  const { config: config3 } = deps;
+  const { config: config2 } = deps;
   const ts = deps.now?.() ?? (/* @__PURE__ */ new Date()).toISOString();
   const protectedRow = selfProtectionRowOn(deps.selfProtection, call.toolName, call.toolInput, call.cwd);
   if (protectedRow !== null) {
@@ -63929,22 +64016,22 @@ async function decideNativeTool(call, deps) {
     record2(call, decision2, deps, ts);
     return decision2;
   }
-  if (config3.nativeAutoAllow || !gatedNativeTools(call.harness).includes(call.toolName)) {
+  if (config2.nativeAutoAllow || !gatedNativeTools(call.harness).includes(call.toolName)) {
     const composed = composeVerdict({
       approval_status: "approved",
       scope_tier: null,
       isNativeTool: true,
-      isCatastrophic: isCatastrophicMatch(call.toolName, call.toolInput, config3.catastrophicDenyList),
+      isCatastrophic: isCatastrophicMatch(call.toolName, call.toolInput, config2.catastrophicDenyList),
       violations: [],
       engineUnreachable: false,
-      mode: config3.unknownVerdict === "BLOCK" ? "enforce" : "permissive"
+      mode: config2.unknownVerdict === "BLOCK" ? "enforce" : "permissive"
     });
     const decision2 = { ...composed, classifier: null, askedServer: false, gated: false };
     record2(call, decision2, deps, ts);
     return decision2;
   }
   const command = call.toolInput["command"];
-  const entry = call.toolName === NATIVE_SHELL_TOOL && typeof command === "string" ? catastrophicShellEntry(command, config3.catastrophicDenyList) : null;
+  const entry = call.toolName === NATIVE_SHELL_TOOL && typeof command === "string" ? catastrophicShellEntry(command, config2.catastrophicDenyList) : null;
   if (entry !== null) {
     const decision2 = {
       verdict: "BLOCK",
@@ -63958,7 +64045,7 @@ async function decideNativeTool(call, deps) {
     return decision2;
   }
   const classifier = await classifyNativeTool(call.toolName, call.toolInput, deps.localOpa);
-  const local = classifierOutcome(classifier, config3);
+  const local = classifierOutcome(classifier, config2);
   const named = local.verdict !== "BLOCK" && deps.nativeToolPolicies?.()?.has(call.toolName) === true;
   if (!named) {
     const decision2 = { ...local, classifier, askedServer: false, gated: true };
@@ -63988,7 +64075,7 @@ async function decideNativeTool(call, deps) {
       remoteClient: deps.engine,
       ...deps.localOpa ? { localOpa: deps.localOpa } : {},
       grail: deps.grail,
-      config: config3,
+      config: config2,
       hookEvent: "enforce",
       onNoCredential: deps.onNoCredential,
       // This function made the check above.
@@ -64391,178 +64478,192 @@ function registerCodexHooks(handle, deps, opts = {}) {
   handle.registerHookHandler("verify", makeVerifyHandler(deps));
 }
 
-// arbiter-cursor/plugin/lib/daemon-paths.mjs
-import { join as join19 } from "node:path";
-import { homedir as homedir10 } from "node:os";
-function resolveDataDir(env = process.env) {
-  const fromEnv = typeof env.ARBITER_DATA_DIR === "string" ? env.ARBITER_DATA_DIR.trim() : "";
-  if (fromEnv) return fromEnv;
-  return join19(homedir10(), ".config", "arbiter");
-}
-
-// arbiter-cursor/plugin/monitor/launch.mjs
-var { values: argv } = parseArgs({
-  args: process.argv.slice(2),
-  options: {
-    host: { type: "string" },
-    "data-dir": { type: "string" },
-    "enforcement-mode": { type: "string" }
-  },
-  strict: false
-});
-var dataDir = argv["data-dir"] ?? resolveDataDir(process.env);
-mkdirSync7(dataDir, { recursive: true });
-var logFile = join20(dataDir, "arbiter-monitor.log");
-function log(msg) {
-  try {
-    appendFileSync3(logFile, `[${(/* @__PURE__ */ new Date()).toISOString()}] ${msg}
-`);
-  } catch {
-  }
-}
-console.log = (...a) => log(a.map(String).join(" "));
-console.info = (...a) => log(a.map(String).join(" "));
-console.debug = (...a) => log(a.map(String).join(" "));
-console.warn = (...a) => log(a.map(String).join(" "));
-console.error = (...a) => log(a.map(String).join(" "));
-function daemonUrlYamlScalar(text2, key) {
-  const m = new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(text2);
-  if (!m) return void 0;
-  let v = m[1].trim();
-  const q = v[0];
-  if (q === '"' || q === "'") {
-    const end = v.indexOf(q, 1);
-    return end > 0 ? v.slice(1, end) || void 0 : void 0;
-  }
-  if (v.startsWith("#")) return void 0;
-  const hash2 = v.search(/[ \t]#/);
-  if (hash2 >= 0) v = v.slice(0, hash2).trim();
-  return v || void 0;
-}
+// arbiter-codex/src/launcher.ts
+var REGISTERED = {
+  codex: (serverUrl) => `[arbiter] Codex hooks registered (server: ${serverUrl})`,
+  cursor: (serverUrl) => `[arbiter] Cursor hooks registered (shared CC-shaped adapter, server: ${serverUrl})`,
+  antigravity: (serverUrl) => `[arbiter] Antigravity hooks registered (shared CC-shaped adapter, server: ${serverUrl})`
+};
 function readDaemonUrl() {
   const envUrl = (process.env.ARBITER_DAEMON_URL ?? "").trim();
   if (envUrl) return envUrl;
-  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join20(homedir11(), ".config", "arbiter", "config.yaml");
+  const path = process.env.ARBITER_GLOBAL_CONFIG ?? join19(homedir10(), ".config", "arbiter", "config.yaml");
   try {
-    return (daemonUrlYamlScalar(readFileSync15(path, "utf8"), "daemonUrl") ?? "").trim();
+    return (yamlScalar(readFileSync15(path, "utf8"), "daemonUrl") ?? "").trim();
   } catch {
     return "";
   }
 }
-{
-  const daemonUrlRaw = readDaemonUrl();
-  if (daemonUrlRaw) {
-    let nonLoopback = false;
-    try {
-      const h = new URL(daemonUrlRaw).hostname;
-      nonLoopback = !["127.0.0.1", "[::1]", "::1", "localhost"].includes(h);
-    } catch {
-      nonLoopback = false;
-    }
-    if (nonLoopback) {
-      log(`remote daemon configured (${daemonUrlRaw}); local daemon disabled`);
-      process.exit(0);
-    }
-  }
+function withConsent(harness, config2) {
+  const unasked = harness !== "antigravity";
+  return { ...config2, opaDownload: config2.opaDownload ?? unasked, remoteModeChange: config2.remoteModeChange ?? unasked };
 }
-var config2;
-try {
-  config2 = loadConfig();
-} catch (e) {
-  log(`config load failed (running on defaults): ${String(e?.message ?? e)}`);
-  config2 = DEFAULT_CONFIG;
-}
-var host = argv["host"]?.trim() || resolveServerHost(config2, process.env);
-if (!host && process.env.ARBITER_STUB_SERVER !== "1") {
-  log(`FATAL: ${SERVER_HOST_NOT_SET}`);
-  process.stderr.write(`[arbiter] ${SERVER_HOST_NOT_SET}
-`);
-  process.exit(1);
-}
-var apiToken = resolveServerApiKey(config2, process.env) ?? "";
-var enforcementMode = argv["enforcement-mode"] === "strict" || config2.enforcementMode === "strict" || process.env.ARBITER_ENFORCE === "1" ? "strict" : "cooperative";
-if (!apiToken) {
-  log(
-    "WARNING: no LangGuard API key resolved (env LANGGUARD_API_KEY / config.yaml apiKey). Daemon will bind so hooks stay non-blocking, but remote sync/verdict/audit will fail-open until a key is configured (config heredoc on the Arbiter Hooks page)."
-  );
-}
-try {
-  installGlobalProxyDispatcher();
-} catch (e) {
-  log(`proxy dispatcher init failed (continuing): ${String(e)}`);
-}
-async function registerArbiterCursorHooks(opts) {
-  const wireLog = opts.log ?? log;
-  const env = opts.env ?? process.env;
-  const { engine, grail, serverUrl, tokenProvider } = buildRemoteWiring(opts);
-  grail?.start();
-  const identity = resolveArbiterIdentity(env);
-  registerCodexHooks(
-    opts.handle,
-    {
-      engine,
-      sessions: opts.store,
-      config: opts.config,
-      grail,
-      getBundleRevision: () => opts.lockfile.bundle_revision,
-      localOpa: opts.localOpa,
-      tenantId: env["ARBITER_TENANT_ID"] ?? "",
-      userId: identity.userId,
-      aiAppId: identity.aiAppId,
-      department: identity.department,
-      environment: identity.environment
+async function runLauncher(vendor) {
+  const argv = parseArgs({
+    args: process.argv.slice(2),
+    options: {
+      host: { type: "string" },
+      "data-dir": { type: "string" },
+      "enforcement-mode": { type: "string" }
     },
-    { registeredHarness: "cursor" }
-  );
-  wireLog(`[arbiter] Cursor hooks registered (shared CC-shaped adapter, server: ${serverUrl})`);
-  process.once("beforeExit", () => {
-    grail?.stop().catch(() => {
-    });
-  });
-  return { serverUrl, tokenProvider, stop: async () => {
-    await grail?.stop();
-  } };
-}
-var portOverride = Number(process.env.ARBITER_HOOK_DAEMON_PORT) || void 0;
-var opaAssets = pluginOpaAssets(fileURLToPath2(new URL("../opa/", import.meta.url)));
-var monitor;
-try {
-  monitor = await assembleMonitor({
-    host,
-    apiToken,
-    dataDir,
-    enforcementMode,
-    ...opaAssets ? { machineOpa: opaAssets } : {},
-    ...portOverride ? { port: portOverride } : {},
-    env: process.env,
-    // R26: the daemon.json of the release before the MAC protocol; the launcher stops that daemon.
-    legacyLockfile: process.env.ARBITER_LOCKFILE?.trim() || join20(homedir11(), ".config", "arbiter", "daemon.json"),
-    log,
-    deps: {
-      registerArbiterClaudeHooks: registerArbiterCursorHooks,
-      loadConfig: () => config2
+    strict: false
+  }).values;
+  const dataDir = argv["data-dir"] ?? vendor.resolveDataDir(process.env);
+  mkdirSync7(dataDir, { recursive: true });
+  const logFile = join19(dataDir, "arbiter-monitor.log");
+  function log(msg) {
+    try {
+      appendFileSync3(logFile, `[${(/* @__PURE__ */ new Date()).toISOString()}] ${msg}
+`);
+    } catch {
     }
-  });
-  log(`monitor assembled: mode=${monitor.mode} port=${monitor.port}`);
-} catch (e) {
-  log(`FATAL: assembleMonitor threw: ${String(e?.stack ?? e)}`);
-  process.exit(0);
-}
-var tearingDown = false;
-async function teardown(signal) {
-  if (tearingDown) return;
-  tearingDown = true;
-  log(`Received ${signal} \u2014 draining audit tail + shutting down.`);
-  try {
-    if (monitor) await monitor.stop();
-  } catch (e) {
-    log(`teardown stop error: ${String(e)}`);
   }
-  process.exit(0);
+  console.log = (...a) => log(a.map(String).join(" "));
+  console.info = (...a) => log(a.map(String).join(" "));
+  console.debug = (...a) => log(a.map(String).join(" "));
+  console.warn = (...a) => log(a.map(String).join(" "));
+  console.error = (...a) => log(a.map(String).join(" "));
+  {
+    const daemonUrlRaw = readDaemonUrl();
+    if (daemonUrlRaw) {
+      let nonLoopback = false;
+      try {
+        const h = new URL(daemonUrlRaw).hostname;
+        nonLoopback = !["127.0.0.1", "[::1]", "::1", "localhost"].includes(h);
+      } catch {
+        nonLoopback = false;
+      }
+      if (nonLoopback) {
+        log(`remote daemon configured (${daemonUrlRaw}); local daemon disabled`);
+        process.exit(0);
+      }
+    }
+  }
+  let config2;
+  try {
+    config2 = loadConfig();
+  } catch (e) {
+    log(`config load failed (running on defaults): ${String(e?.message ?? e)}`);
+    config2 = DEFAULT_CONFIG;
+  }
+  config2 = withConsent(vendor.harness, config2);
+  log(`opaDownload=${String(config2.opaDownload)} remoteModeChange=${String(config2.remoteModeChange)}`);
+  const host = argv["host"]?.trim() || resolveServerHost(config2, process.env);
+  if (!host && process.env.ARBITER_STUB_SERVER !== "1") {
+    log(`FATAL: ${SERVER_HOST_NOT_SET}`);
+    process.stderr.write(`[arbiter] ${SERVER_HOST_NOT_SET}
+`);
+    process.exit(1);
+  }
+  const apiToken = resolveServerApiKey(config2, process.env) ?? "";
+  const enforcementMode = argv["enforcement-mode"] === "strict" || config2.enforcementMode === "strict" || process.env[vendor.strictEnv] === "1" ? "strict" : "cooperative";
+  if (!apiToken) {
+    log(
+      "WARNING: no LangGuard API key resolved (env LANGGUARD_API_KEY / config.yaml apiKey). Daemon will bind so hooks stay non-blocking, but remote sync/verdict/audit will fail-open until a key is configured (config heredoc on the Arbiter Hooks page)."
+    );
+  }
+  try {
+    installGlobalProxyDispatcher();
+  } catch (e) {
+    log(`proxy dispatcher init failed (continuing): ${String(e)}`);
+  }
+  async function registerHooks(opts) {
+    const wireLog = opts.log ?? log;
+    const env = opts.env ?? process.env;
+    const { engine, grail, serverUrl, tokenProvider } = buildRemoteWiring(opts);
+    grail?.start();
+    const identity = resolveArbiterIdentity(env);
+    registerCodexHooks(
+      opts.handle,
+      {
+        engine,
+        sessions: opts.store,
+        config: opts.config,
+        grail,
+        getBundleRevision: () => opts.lockfile.bundle_revision,
+        localOpa: opts.localOpa,
+        ...vendor.nativeToolPolicies ? {
+          nativeToolPolicies: nativeToolPolicyReader({
+            ...opts.bundleTenant ? { tenant: opts.bundleTenant } : {},
+            ...opts.bundleCacheDir ? { baseDir: opts.bundleCacheDir } : {}
+          })
+        } : {},
+        tenantId: env["ARBITER_TENANT_ID"] ?? "",
+        userId: identity.userId,
+        aiAppId: identity.aiAppId,
+        department: identity.department,
+        environment: identity.environment
+      },
+      { registeredHarness: vendor.harness }
+    );
+    wireLog(REGISTERED[vendor.harness](serverUrl));
+    process.once("beforeExit", () => {
+      grail?.stop().catch(() => {
+      });
+    });
+    return { serverUrl, tokenProvider, stop: async () => {
+      await grail?.stop();
+    } };
+  }
+  const portOverride = Number(process.env.ARBITER_HOOK_DAEMON_PORT) || void 0;
+  const opaAssets = pluginOpaAssets(fileURLToPath2(vendor.opaDir));
+  let monitor;
+  try {
+    monitor = await assembleMonitor({
+      host,
+      apiToken,
+      dataDir,
+      enforcementMode,
+      ...opaAssets ? { machineOpa: opaAssets } : {},
+      ...portOverride ? { port: portOverride } : {},
+      env: process.env,
+      // The daemon.json of the release before the MAC protocol; the launcher stops that daemon.
+      legacyLockfile: process.env.ARBITER_LOCKFILE?.trim() || join19(homedir10(), ".config", "arbiter", "daemon.json"),
+      log,
+      deps: {
+        registerArbiterClaudeHooks: registerHooks,
+        loadConfig: () => config2
+      }
+    });
+    log(`monitor assembled: mode=${monitor.mode} port=${monitor.port}`);
+  } catch (e) {
+    log(`FATAL: assembleMonitor threw: ${String(e?.stack ?? e)}`);
+    process.exit(0);
+  }
+  let tearingDown = false;
+  async function teardown(signal) {
+    if (tearingDown) return;
+    tearingDown = true;
+    log(`Received ${signal} \u2014 draining audit tail + shutting down.`);
+    try {
+      if (monitor) await monitor.stop();
+    } catch (e) {
+      log(`teardown stop error: ${String(e)}`);
+    }
+    process.exit(0);
+  }
+  process.on("SIGTERM", () => void teardown("SIGTERM"));
+  process.on("SIGINT", () => void teardown("SIGINT"));
+  process.once("beforeExit", () => void teardown("beforeExit"));
 }
-process.on("SIGTERM", () => void teardown("SIGTERM"));
-process.on("SIGINT", () => void teardown("SIGINT"));
-process.once("beforeExit", () => void teardown("beforeExit"));
+
+// arbiter-cursor/plugin/lib/daemon-paths.mjs
+import { join as join20 } from "node:path";
+import { homedir as homedir11 } from "node:os";
+function resolveDataDir(env = process.env) {
+  const fromEnv = typeof env.ARBITER_DATA_DIR === "string" ? env.ARBITER_DATA_DIR.trim() : "";
+  if (fromEnv) return fromEnv;
+  return join20(homedir11(), ".config", "arbiter");
+}
+
+// arbiter-cursor/plugin/monitor/launch.mjs
+await runLauncher({
+  harness: "cursor",
+  strictEnv: "ARBITER_ENFORCE",
+  nativeToolPolicies: false,
+  opaDir: new URL("../opa/", import.meta.url),
+  resolveDataDir
+});
 /*! Bundled license information:
 
 undici/lib/web/fetch/body.js:

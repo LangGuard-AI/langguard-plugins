@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # LangGuard Arbiter governance context
 
 This workspace's agent activity is governed by LangGuard Arbiter. Every MCP tool call

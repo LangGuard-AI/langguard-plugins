@@ -33,14 +33,21 @@ Follow these steps:
    (the plugin directory is `~/.gemini/config/plugins/langguard-arbiter/` for a manual
    folder-drop install, or under `~/.gemini/antigravity-cli/plugins/` for an
    `agy plugin install`). Report it — updates are a re-run of the install command;
-   there is no marketplace auto-update.
+   the plugin does not update by itself.
 
 If the config exists with a real-looking `apiKey` AND the health probe answers, skip to
 Step 3.
 
 ## Step 2 — Point the user at the settings page (user acts in their own terminal)
 
-If unconfigured, tell the user to:
+If unconfigured, first tell the user this fact, and point them to the plugin's `README.md`
+for the details:
+
+- After each tool call, the plugin sends the tool output to their LangGuard server. This
+  includes shell output and files the agent reads. Secrets and common personal data are
+  redacted on this machine first. Names and other free text are not.
+
+Then tell the user to:
 
 1. Open their LangGuard tenant in a browser and go to **`/settings/agent-hooks`**
    (the "Agent Hooks" settings page).
@@ -48,7 +55,18 @@ If unconfigured, tell the user to:
 3. Run that copied command **themselves in a terminal** (it writes
    `~/.config/arbiter/config.yaml`). Remind them: **never paste this key into the
    chat** — clipboard → terminal only.
-4. Come back here and confirm when done.
+4. Ask the user these two questions. Both are off unless the user turns them on, and the
+   plugin works with both off. For each "yes", give the user the command to run in the same
+   terminal. Do not run it for them.
+   - "May the local daemon download OPA?" It downloads the pinned OPA release from
+     `openpolicyagent.org` to `~/.config/arbiter/bin/opa` and checks its SHA-256 before
+     use. With OPA, policies are also checked on this machine. Without it, every check goes
+     to their LangGuard server.
+     Command: `echo 'opaDownload: true' >> ~/.config/arbiter/config.yaml`
+   - "May an administrator of your LangGuard account change the enforcement mode of this
+     machine from LangGuard?"
+     Command: `echo 'remoteModeChange: true' >> ~/.config/arbiter/config.yaml`
+5. Come back here and confirm when done.
 
 Wait for the user to confirm before continuing. Do not offer to run the setup command
 for them and do not reconstruct it in chat.
@@ -73,6 +91,8 @@ After the user confirms:
    - Daemon: healthy / not yet running
    - Installed plugin version (from `plugin.json`) + how to update (re-run the install)
    - Enforcement mode: cooperative or strict
+   - OPA download and remote mode change: on or off (`opaDownload` and `remoteModeChange`
+     in the config; off when absent). A change applies the next time the daemon starts.
    - What they get: deterministic **ALLOW / DENY / FORCE-ASK** on every MCP tool call
      (ASK-tier tools trigger Antigravity's `force_ask` prompt — it always asks,
      ignoring cached Always-Allow grants), best-effort catastrophic-command deny on

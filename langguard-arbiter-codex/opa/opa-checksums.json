@@ -1,13 +1,13 @@
 {
-  "_comment": "Pinned OPA release + per-asset SHA-256 checksums, bundled in the plugin. The monitor's OPA provisioner (arbiter-core/src/bundle/opa-provision.ts) downloads the per-OS/arch asset from ${downloadBaseUrl}/v<version>/<asset> and REFUSES to install any binary whose sha256 does not match the value here. Pinned to the server's OPA release (1.23.x) so local Rego-v1 bundles evaluate with matching semantics. Hashes verified from the official open-policy-agent/opa v1.23.2 release asset digests (2026-12-11). To bump: change version, re-pull the release-asset sha256 digests, and replace every value below.",
-  "version": "1.23.2",
+  "_comment": "Pinned OPA release + per-asset SHA-256 checksums, bundled in the plugin. The monitor's OPA provisioner (arbiter-core/src/bundle/opa-provision.ts) downloads the per-OS/arch asset from ${downloadBaseUrl}/v<version>/<asset> and REFUSES to install any binary whose sha256 does not match the value here. Pinned to the server's OPA release (1.23.x) so local Rego-v1 bundles evaluate with matching semantics. Hashes verified from the official open-policy-agent/opa v1.23.3 release asset digests (2026-12-17). To bump: change version, re-pull the release-asset sha256 digests, and replace every value below.",
+  "version": "1.23.3",
   "downloadBaseUrl": "https://openpolicyagent.org/downloads",
   "assets": {
-    "opa_darwin_amd64": "69ba51f90105339b3803f57a855d01f8db1480616cd2a35d5630c3063aac1358",
-    "opa_darwin_arm64": "be2c309fcc165ff6a8b265ff04b5e96be8b7898c9e3f655542d3a40999479088",
-    "opa_linux_amd64": "a5aa13e8cabb452a326dcf281158f716e3b8efcc80edd32e506d8aa119560c51",
-    "opa_linux_amd64_static": "287fd4055e516c612d6beaf04d29413cdea2c3bcbac57d8e0b385f83ec025c5b",
-    "opa_linux_arm64_static": "180f52928b6463ea98c00888bcc2b099cfe2a0bbe1ba167d30c3fe9a1ea050cb",
-    "opa_windows_amd64.exe": "756e0cef0728faa766bdb3658398cc2217d54d131f8a9fb1fe1736f1172b9f56"
+    "opa_darwin_amd64": "dd9596c39197c7aed6d828c96e44dab7014897f0dc50de1cb2f9c62a7fb8198d",
+    "opa_darwin_arm64": "25bb390076004088c21f5f8ecf99ff75f3d7510a208217301d8d009bc7d384f1",
+    "opa_linux_amd64": "c6baaefd4d426a92ec01dad00aa0602c5c7feada316d6d0939b1222adfeda022",
+    "opa_linux_amd64_static": "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c",
+    "opa_linux_arm64_static": "74ebcc877967025eefbf609436ae620470ddb6a504547d577b717c5610fc85c5",
+    "opa_windows_amd64.exe": "1e437b6baad831479e3a87a269095cfd2886c1e0c2fe50b017137e25beee650e"
   }
 }

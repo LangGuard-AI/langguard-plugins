@@ -1,0 +1,28 @@
+{
+  "name": "langguard-arbiter",
+  "version": "1.55.0",
+  "description": "Checks every MCP tool call against your LangGuard policies before it runs, then allows it, blocks it or asks you. No LLM makes the decision.",
+  "author": {
+    "name": "LangGuard",
+    "url": "https://langguard.ai"
+  },
+  "homepage": "https://docs.langguard.ai/settings/arbiter-deployment/",
+  "repository": "https://github.com/LangGuard-AI/langguard-plugins",
+  "license": "Apache-2.0",
+  "keywords": [
+    "langguard",
+    "arbiter",
+    "policy",
+    "enforcement",
+    "mcp",
+    "antigravity-plugin",
+    "compliance",
+    "security"
+  ],
+  "displayName": "LangGuard Arbiter",
+  "suggestedPrompts": [
+    "Check that LangGuard Arbiter is set up and running",
+    "Show the LangGuard enforcement mode of this machine",
+    "Show the installed LangGuard Arbiter version and how to update it"
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "name": "langguard-arbiter",
-  "version": "1.54.5",
+  "version": "1.55.0",
   "description": "LangGuard checks MCP tool calls against your organization's policies.",
   "author": { "name": "LangGuard", "url": "https://langguard.ai" },
-  "homepage": "https://langguard.ai/arbiter",
+  "homepage": "https://docs.langguard.ai/settings/arbiter-deployment/",
   "repository": "https://github.com/LangGuard-AI/langguard",
   "license": "Apache-2.0",
   "types": "./types/index.d.ts",

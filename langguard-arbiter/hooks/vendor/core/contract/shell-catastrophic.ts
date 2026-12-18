@@ -2,7 +2,7 @@
 // shell-catastrophic.ts: does a shell command run something on the catastrophic deny-list?
 //
 // The one matcher for the native tool gate: the Claude Code and Codex adapters, the Claude
-// Code mod (vendored) and both hook shims (plugin/lib/native-catastrophic.mjs, a generated
+// Code mod (vendored) and both hook shims (plugin-lib/native-catastrophic.mjs, a generated
 // copy of this file: src/contract/shell-catastrophic.test.ts writes and checks it).
 // It takes the COMMAND of a shell tool call. It is never given a file tool, a description
 // or another field of the tool input.

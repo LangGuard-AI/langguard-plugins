@@ -5,6 +5,7 @@
 export * from './contract/types.ts';
 export * from './contract/interceptor-wire.ts';
 export * from './contract/defaults.ts';
+export * from './contract/redact.ts';
 export * from './contract/catastrophic.ts';
 export * from './contract/shell-catastrophic.ts';
 export * from './contract/confidence.ts';

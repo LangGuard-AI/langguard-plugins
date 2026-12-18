@@ -11,6 +11,7 @@ import {
   isCatastrophicMatch,
   parseInvokeReply,
   stableStringify,
+  wireText,
   type InvokeReply,
   type VerdictRequest,
 } from '../vendor/core/pure.ts'
@@ -115,7 +116,7 @@ export type WireCall = {
 export function verdictRequestFor(call: WireCall, ctx: { readonly sessionId: string; readonly scanWindow: number; readonly userId?: string | null }): VerdictRequest {
   const phase = call.phase ?? 'enforce'
   const checkpoint = checkpointForHookPhase(phase)
-  const text = call.serialized.slice(0, ctx.scanWindow)
+  const text = wireText(call.serialized, ctx.scanWindow, { userId: ctx.userId, ips: phase === 'evidence' })
   return {
     session_id: ctx.sessionId,
     tool: call.tool,
