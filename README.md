@@ -488,11 +488,13 @@ birth and public IP addresses become fixed fake values, and an email address kee
 domain. Redaction works by matching patterns, so it does not recognize names or postal
 addresses, and it can miss a secret in an unusual format.
 
-An administrator of your LangGuard account can stop the daemon from LangGuard. They can
-change the enforcement mode of this machine only if you add `remoteModeChange: true` to
-the same file. Both settings apply the next time the daemon starts, and the
-`setup-arbiter` skill asks you about them. If the Codex or Cursor plugin starts the shared
-daemon, both are on unless the file sets them to `false`.
+The setting applies the next time the daemon starts, and the `setup-arbiter` skill asks
+you about it. If the Codex or Cursor plugin starts the shared daemon, the download is on
+unless the file sets `opaDownload: false`.
+
+LangGuard cannot change a setting of your machine. The enforcement mode comes only from
+your own configuration. An administrator of your LangGuard account can deactivate the
+machine, which stops the daemon.
 
 ## How enforcement behaves
 
