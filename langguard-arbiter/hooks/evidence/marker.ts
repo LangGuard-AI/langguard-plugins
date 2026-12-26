@@ -40,7 +40,7 @@ export async function putMarkerWithin(io: MarkerIo, ended: boolean, waitMs: numb
 
 export const modePathOf = (home: string): string | null => (home !== '' ? `${home.replace(/[\\/]+$/, '')}/.config/arbiter/claude-mod/mode` : null)
 
-// The sentinel reads this word when the mod fails to load, so a strict mode that a server command set stays strict.
+// The sentinel reads this word when the mod fails to load, so a strict mode stays strict.
 export async function putMode(io: MarkerIo, mode: 'strict' | 'cooperative'): Promise<void> {
   try {
     const path = modePathOf((await io.home()) ?? '')

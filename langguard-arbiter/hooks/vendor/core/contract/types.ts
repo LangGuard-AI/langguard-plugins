@@ -366,7 +366,7 @@ export interface VerdictResult {
 // pending remote-control commands for this install (the command-poll piggyback).
 
 /** Remote-control command vocabulary — matches shared/arbiter-management.ts COMMAND_TYPES. */
-export type CommandType = 'set_enforcement_mode' | 'refresh_bundle' | 'revoke_self';
+export type CommandType = 'refresh_bundle' | 'revoke_self';
 
 /** Daemon-reported ack outcome — matches shared/arbiter-management.ts ACK_OUTCOMES. */
 export type AckOutcome = 'applied' | 'ignored' | 'failed';
@@ -416,7 +416,8 @@ export interface HeartbeatRequest {
 export interface PendingCommand {
   id: string;
   type: CommandType;
-  payload?: { mode?: 'cooperative' | 'strict' };
+  /** No current command has a payload. The local audit log keeps what the server sent. */
+  payload?: unknown;
 }
 
 export interface HeartbeatResponse {

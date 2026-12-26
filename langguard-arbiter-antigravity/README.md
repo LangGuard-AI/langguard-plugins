@@ -31,9 +31,9 @@ The hooks start a local daemon. If you also use the LangGuard plugins for Codex 
 
 The daemon checks policies on your machine with [OPA](https://www.openpolicyagent.org/). It downloads OPA only if you allow it. To allow it, add `opaDownload: true` to `~/.config/arbiter/config.yaml`. The daemon then downloads the pinned release from `openpolicyagent.org` when there is no valid copy at `~/.config/arbiter/bin/opa`, and uses the download only if its SHA-256 matches the value in `opa/opa-checksums.json`. Without OPA, every check goes to your LangGuard server.
 
-An administrator of your LangGuard account can stop the daemon from LangGuard. They can change the enforcement mode of this machine only if you add `remoteModeChange: true` to the same file. Each command from LangGuard is logged in `~/.config/arbiter/command-audit.log`, including one that the daemon ignores.
+The setting applies the next time the daemon starts. A project's `.arbiter.yaml` cannot turn it on. If the Codex or Cursor plugin starts the shared daemon, the download is on unless the file sets `opaDownload: false`.
 
-Both settings apply the next time the daemon starts. A project's `.arbiter.yaml` cannot turn them on. If the Codex or Cursor plugin starts the shared daemon, both are on unless the file sets them to `false`.
+LangGuard cannot change a setting of your machine. The enforcement mode comes only from your own configuration. An administrator of your LangGuard account can deactivate this machine, which stops the daemon. Each command from LangGuard is logged in `~/.config/arbiter/command-audit.log`.
 
 ## What it sends
 

@@ -32,7 +32,7 @@ function sessionIdOf() {
 
 const ROOT = join(process.env.HOME || process.env.USERPROFILE || homedir(), '.config', 'arbiter', 'claude-mod')
 
-// The mod writes the mode that it enforces, so a strict mode that a server command set stays strict when the mod fails to load later.
+// The mod writes the mode that it enforces, so a strict mode stays strict when the mod fails to load later.
 function storedMode() {
   try {
     return modeOf(readFileSync(join(ROOT, 'mode'), 'utf8').slice(0, READ_MAX).trim())

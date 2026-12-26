@@ -51,7 +51,7 @@ export function heartbeatBody(facts: HeartbeatFacts) {
   }
 }
 
-export type Command = { readonly id: string; readonly type: string; readonly mode?: unknown }
+export type Command = { readonly id: string; readonly type: string }
 export type AckOutcome = 'applied' | 'ignored' | 'failed'
 export type CommandResult = { readonly outcome: AckOutcome; readonly detail?: string }
 
@@ -67,10 +67,9 @@ export function parseCommands(text: string): Command[] {
   const commands: Command[] = []
   for (const item of list) {
     if (item === null || typeof item !== 'object') continue
-    const { id, type, payload } = item as { id?: unknown; type?: unknown; payload?: unknown }
+    const { id, type } = item as { id?: unknown; type?: unknown }
     if (typeof id !== 'string' || id === '' || typeof type !== 'string') continue
-    const mode = payload !== null && typeof payload === 'object' ? (payload as { mode?: unknown }).mode : undefined
-    commands.push({ id, type, mode })
+    commands.push({ id, type })
   }
   return commands
 }

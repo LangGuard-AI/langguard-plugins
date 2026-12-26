@@ -55,17 +55,13 @@ Then tell the user to:
 3. Run that copied command **themselves in a terminal** (it writes
    `~/.config/arbiter/config.yaml`). Remind them: **never paste this key into the
    chat** — clipboard → terminal only.
-4. Ask the user these two questions. Both are off unless the user turns them on, and the
-   plugin works with both off. For each "yes", give the user the command to run in the same
+4. Ask the user: "May the local daemon download OPA?" It is off unless the user turns it
+   on, and the plugin works with it off. The daemon downloads the pinned OPA release from
+   `openpolicyagent.org` to `~/.config/arbiter/bin/opa` and checks its SHA-256 before use.
+   With OPA, policies are also checked on this machine. Without it, every check goes to
+   their LangGuard server. For a "yes", give the user this command to run in the same
    terminal. Do not run it for them.
-   - "May the local daemon download OPA?" It downloads the pinned OPA release from
-     `openpolicyagent.org` to `~/.config/arbiter/bin/opa` and checks its SHA-256 before
-     use. With OPA, policies are also checked on this machine. Without it, every check goes
-     to their LangGuard server.
-     Command: `echo 'opaDownload: true' >> ~/.config/arbiter/config.yaml`
-   - "May an administrator of your LangGuard account change the enforcement mode of this
-     machine from LangGuard?"
-     Command: `echo 'remoteModeChange: true' >> ~/.config/arbiter/config.yaml`
+   `echo 'opaDownload: true' >> ~/.config/arbiter/config.yaml`
 5. Come back here and confirm when done.
 
 Wait for the user to confirm before continuing. Do not offer to run the setup command
@@ -91,8 +87,8 @@ After the user confirms:
    - Daemon: healthy / not yet running
    - Installed plugin version (from `plugin.json`) + how to update (re-run the install)
    - Enforcement mode: cooperative or strict
-   - OPA download and remote mode change: on or off (`opaDownload` and `remoteModeChange`
-     in the config; off when absent). A change applies the next time the daemon starts.
+   - OPA download: on or off (`opaDownload` in the config; off when absent). A change
+     applies the next time the daemon starts.
    - What they get: deterministic **ALLOW / DENY / FORCE-ASK** on every MCP tool call
      (ASK-tier tools trigger Antigravity's `force_ask` prompt — it always asks,
      ignoring cached Always-Allow grants), best-effort catastrophic-command deny on

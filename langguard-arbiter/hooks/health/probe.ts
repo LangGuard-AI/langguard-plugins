@@ -45,10 +45,10 @@ const jsonOf = (text: string): Record<string, unknown> | null => {
   }
 }
 
-// The body of server/http/app.ts registerHealthRoute.
+// The body of server/http/app.ts registerHealthRoute. A server before the `service` mark sends the opa and opencite objects.
 const isLangGuardHealth = (text: string): boolean => {
   const body = jsonOf(text)
-  return body !== null && typeof body.status === 'string' && typeof body.opa === 'object' && typeof body.opencite === 'object'
+  return body !== null && typeof body.status === 'string' && (body.service === 'langguard' || (typeof body.opa === 'object' && typeof body.opencite === 'object'))
 }
 
 // The server sends the first 12 characters of the key. A longer value could be the key itself (R9).

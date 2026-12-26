@@ -59,7 +59,7 @@ export type ArbiterHealth = {
 
 export type ArbiterPosture = {
   mode: ArbiterMode
-  modeSource: 'config' | 'managed' | 'server-command'
+  modeSource: 'config' | 'managed'
   hostSource: 'config' | 'managed'
   managedModsOnly: boolean | 'unknown'
   tier: 'user' | 'org' | 'unknown'

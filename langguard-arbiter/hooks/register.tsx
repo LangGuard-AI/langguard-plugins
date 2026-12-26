@@ -42,7 +42,7 @@ const RECHECK = { plugin: 'langguard-arbiter', element: 'pane.btn.recheck' } as 
 export const register: Register = (on, options) => {
   const { config } = loadOptions(options)
   resetPosture(config.mode)
-  setConfiguredMode(config.mode, false)
+  setConfiguredMode(config.mode)
   setRevoked(false)
   on('session.start', startSession)
   on('prompt.submit', addPostureContext)

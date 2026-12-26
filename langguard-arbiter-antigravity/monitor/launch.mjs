@@ -33948,7 +33948,7 @@ var require_protobufjs = __commonJS({
 
 // arbiter-codex/src/launcher.ts
 import { parseArgs } from "node:util";
-import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync7, readFileSync as readFileSync15 } from "node:fs";
+import { appendFileSync as appendFileSync3, mkdirSync as mkdirSync7, readFileSync as readFileSync14 } from "node:fs";
 import { join as join19 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 import { homedir as homedir10 } from "node:os";
@@ -35478,9 +35478,8 @@ var ActiveHarnessTracker = class {
 
 // arbiter-core/src/daemon/command-executor.ts
 var import_undici = __toESM(require_undici(), 1);
-import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join8 } from "node:path";
-import { homedir as homedir4 } from "node:os";
+import { join as join7 } from "node:path";
+import { homedir as homedir3 } from "node:os";
 
 // arbiter-core/src/lifecycle/secure-file.ts
 import {
@@ -35668,6 +35667,2043 @@ function appendOwnerOnly(filePath, data, deps = {}) {
   assertOwnerOnly(filePath, deps);
   appendFileSync(filePath, data);
 }
+
+// arbiter-core/src/daemon/command-executor.ts
+function defaultCommandAuditPath() {
+  return join7(homedir3(), ".config", "arbiter", "command-audit.log");
+}
+function defaultAppendAudit(path, line) {
+  appendOwnerOnly(path, line + "\n");
+}
+var ArbiterCommandExecutor = class {
+  opts;
+  auditPath;
+  now;
+  log;
+  appendAudit;
+  /** id → outcome, for idempotency (a re-delivered id re-acks, never re-executes). */
+  processed = /* @__PURE__ */ new Map();
+  constructor(opts) {
+    this.opts = opts;
+    this.auditPath = opts.auditPath ?? defaultCommandAuditPath();
+    this.now = opts.now ?? (() => Date.now());
+    this.log = opts.log ?? (() => {
+    });
+    this.appendAudit = opts.appendAudit ?? defaultAppendAudit;
+  }
+  /** Execute + ack a batch of pending commands, sequentially. Never throws. */
+  async handleAll(commands) {
+    if (!commands || commands.length === 0) return;
+    for (const cmd of commands) {
+      try {
+        await this.handle(cmd);
+      } catch (err) {
+        this.log(`[arbiter] command ${cmd?.id} failed (ignored): ${String(err)}`);
+      }
+    }
+  }
+  /**
+   * Execute ONE command (idempotent by id) and ack the outcome. Returns the outcome
+   * for tests. A repeat id re-acks the cached outcome without re-running the effect.
+   */
+  async handle(cmd) {
+    if (!cmd || typeof cmd.id !== "string" || !cmd.id) {
+      return { outcome: "ignored", detail: "malformed command (no id)" };
+    }
+    const prior = this.processed.get(cmd.id);
+    if (prior) {
+      await this.ack(cmd.id, prior);
+      return prior;
+    }
+    const result = await this.execute(cmd);
+    this.processed.set(cmd.id, result);
+    this.writeAudit(cmd, result);
+    await this.ack(cmd.id, result);
+    return result;
+  }
+  /** The explicit command switch. NEVER dynamic dispatch. default → 'ignored'. */
+  async execute(cmd) {
+    switch (cmd.type) {
+      case "refresh_bundle":
+        return this.applyRefreshBundle();
+      case "revoke_self":
+        return this.applyRevokeSelf();
+      default:
+        return { outcome: "ignored", detail: `unknown command type: ${String(cmd.type)}` };
+    }
+  }
+  async applyRefreshBundle() {
+    try {
+      await this.opts.onRefreshBundle?.();
+    } catch (err) {
+      return { outcome: "failed", detail: `bundle refresh failed: ${String(err)}` };
+    }
+    return { outcome: "applied", detail: "bundle re-pull triggered" };
+  }
+  async applyRevokeSelf() {
+    const onRevoke = this.opts.onRevokeSelf;
+    if (onRevoke) {
+      setTimeout(() => {
+        void Promise.resolve().then(() => onRevoke()).catch((err) => this.log(`[arbiter] revoke_self stop failed: ${String(err)}`));
+      }, 0).unref?.();
+    }
+    return { outcome: "applied", detail: "daemon stopping (cooperative revoke)" };
+  }
+  writeAudit(cmd, result) {
+    try {
+      const line = JSON.stringify({
+        ts: new Date(this.now()).toISOString(),
+        install_id: this.opts.installId,
+        command_id: cmd.id,
+        type: cmd.type,
+        payload: cmd.payload ?? null,
+        outcome: result.outcome,
+        detail: result.detail ?? null
+      });
+      this.appendAudit(this.auditPath, line);
+    } catch (err) {
+      this.log(`[arbiter] command audit write failed (ignored): ${String(err)}`);
+    }
+  }
+  async ack(commandId, result) {
+    try {
+      const token = await this.opts.tokenProvider();
+      if (token === null) return;
+      const url2 = `${this.opts.serverUrl.replace(/\/$/, "")}/api/arbiter/commands/${encodeURIComponent(commandId)}/ack`;
+      const body = JSON.stringify({
+        install_id: this.opts.installId,
+        outcome: result.outcome,
+        ...result.detail ? { detail: result.detail } : {}
+      });
+      const fetchOpts = {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body,
+        signal: AbortSignal.timeout(5e3),
+        ...this.opts.dispatcher ? { dispatcher: this.opts.dispatcher } : {}
+      };
+      const resp = await (0, import_undici.fetch)(url2, fetchOpts);
+      if (!resp.ok) this.log(`[arbiter] command ack HTTP ${resp.status} for ${commandId}`);
+    } catch (err) {
+      this.log(`[arbiter] command ack error (ignored): ${String(err)}`);
+    }
+  }
+};
+
+// arbiter-core/src/daemon/heartbeat.ts
+var import_undici2 = __toESM(require_undici(), 1);
+
+// arbiter-core/src/util/secure-url.ts
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "[::1]", "localhost"]);
+function assertSecureUrl(url2) {
+  let parsed;
+  try {
+    parsed = new URL(url2);
+  } catch {
+    throw new Error(`assertSecureUrl: invalid URL: ${url2}`);
+  }
+  if (parsed.protocol === "https:") {
+    return;
+  }
+  if (parsed.protocol === "http:") {
+    if (LOOPBACK_HOSTS.has(parsed.hostname)) {
+      return;
+    }
+    throw new Error(
+      `assertSecureUrl: http:// is only allowed for loopback (127.0.0.1, ::1, localhost). Got non-loopback host "${parsed.hostname}" \u2014 use https:// instead.`
+    );
+  }
+  throw new Error(
+    `assertSecureUrl: unsupported protocol "${parsed.protocol}" in URL: ${url2}`
+  );
+}
+
+// arbiter-core/src/meter/usage-counter.ts
+var HOUR_MS = 60 * 6e4;
+var USAGE_SEND_INTERVAL_MS = HOUR_MS;
+var USAGE_MAX_ROWS = 48;
+var MAX_AGE_MS = 7 * 24 * HOUR_MS;
+var MAX_CELLS = 8 * 24 * 2;
+var STATE_KEY = /* @__PURE__ */ Symbol.for("langguard.arbiter.usageCounter");
+function state() {
+  const g = globalThis;
+  let s = g[STATE_KEY];
+  if (!s) {
+    s = { cells: /* @__PURE__ */ new Map(), lastSendAt: void 0 };
+    g[STATE_KEY] = s;
+  }
+  return s;
+}
+function cellKey(hourMs, door) {
+  return `${hourMs}|${door}`;
+}
+function countLocalDecision(door, now = Date.now()) {
+  try {
+    const { cells } = state();
+    const key = cellKey(Math.floor(now / HOUR_MS) * HOUR_MS, door);
+    const prev = cells.get(key);
+    if (prev === void 0 && cells.size >= MAX_CELLS) {
+      const oldest = cells.keys().next().value;
+      if (oldest !== void 0) cells.delete(oldest);
+    }
+    cells.set(key, (prev ?? 0) + 1);
+  } catch {
+  }
+}
+function takeUsageForSend(now = Date.now(), force = false) {
+  try {
+    const s = state();
+    if (s.lastSendAt === void 0) s.lastSendAt = now;
+    if (!force && now - s.lastSendAt < USAGE_SEND_INTERVAL_MS) return [];
+    if (s.cells.size === 0) return [];
+    const rows = [];
+    for (const [key, count] of s.cells) {
+      const sep = key.indexOf("|");
+      const hourMs = Number(key.slice(0, sep));
+      const door = key.slice(sep + 1);
+      if (now - hourMs > MAX_AGE_MS || !(count > 0)) {
+        s.cells.delete(key);
+        continue;
+      }
+      rows.push({ hour: new Date(hourMs).toISOString(), door, count, hourMs, key });
+    }
+    rows.sort((a, b) => a.hourMs - b.hourMs);
+    const batch = rows.slice(0, USAGE_MAX_ROWS);
+    for (const r of batch) s.cells.delete(r.key);
+    if (s.cells.size === 0) s.lastSendAt = now;
+    return batch.map(({ hour, door, count }) => ({ hour, door, count }));
+  } catch {
+    return [];
+  }
+}
+function restoreUsage(rows) {
+  try {
+    if (rows.length === 0) return;
+    const s = state();
+    for (const r of rows) {
+      const hourMs = Date.parse(r.hour);
+      if (!Number.isFinite(hourMs) || !(r.count > 0)) continue;
+      const key = cellKey(hourMs, r.door);
+      s.cells.set(key, (s.cells.get(key) ?? 0) + r.count);
+    }
+    s.lastSendAt = Number.NEGATIVE_INFINITY;
+  } catch {
+  }
+}
+
+// arbiter-core/src/daemon/heartbeat.ts
+function buildBody(opts, usage, posture) {
+  const base = {
+    session_id: opts.sessionId,
+    version: opts.version
+  };
+  if (!opts.installId) return base;
+  const full = {
+    install_id: opts.installId,
+    daemon_version: opts.version ?? "0.0.0",
+    enforcement_mode: opts.enforcementMode ?? "cooperative",
+    active_harnesses: safeCall(opts.activeHarnesses) ?? [],
+    ...opts.hostname ? { hostname: opts.hostname } : {},
+    ...opts.platform ? { platform: opts.platform } : {},
+    ...opts.arch ? { arch: opts.arch } : {},
+    ...opts.ownerHarness ? { owner_harness: opts.ownerHarness } : {},
+    ...opts.pid !== void 0 ? { pid: opts.pid } : {},
+    ...(() => {
+      const rev = safeCall(opts.bundleRevision);
+      return rev ? { bundle_revision: rev } : {};
+    })(),
+    ...usage.length > 0 ? { usage } : {},
+    ...(() => {
+      if (!opts.quarantine) return {};
+      try {
+        return { quarantine: opts.quarantine() };
+      } catch {
+        return {};
+      }
+    })()
+  };
+  return { ...base, ...full, ...posture ? { ipc: posture.ipc, opa: posture.opa } : {} };
+}
+function safeCall(fn) {
+  if (!fn) return void 0;
+  try {
+    return fn();
+  } catch {
+    return void 0;
+  }
+}
+async function send(opts, usageMode) {
+  let usage = [];
+  let posture;
+  let delivered = false;
+  try {
+    const token = await opts.tokenProvider();
+    if (token === null) return false;
+    if (opts.installId) {
+      usage = takeUsageForSend(opts.now?.() ?? Date.now(), usageMode === "final");
+    }
+    if (usageMode === "final" && usage.length === 0) return false;
+    if (opts.installId) posture = safeCall(opts.posture?.take);
+    const url2 = `${opts.serverUrl.replace(/\/$/, "")}/api/arbiter/heartbeat`;
+    const fetchOpts = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(buildBody(opts, usage, posture)),
+      signal: AbortSignal.timeout(5e3),
+      ...opts.dispatcher ? { dispatcher: opts.dispatcher } : {}
+    };
+    const resp = await (0, import_undici2.fetch)(url2, fetchOpts);
+    if (!resp.ok) {
+      opts.log?.(`[arbiter] heartbeat HTTP ${resp.status}`);
+      return false;
+    }
+    delivered = true;
+    if (posture) safeCall(opts.posture?.commit);
+    if (opts.onCommands) {
+      try {
+        const parsed = await resp.json();
+        const commands = parsed?.commands;
+        if (Array.isArray(commands) && commands.length > 0) {
+          await opts.onCommands(commands);
+        }
+      } catch (err) {
+        opts.log?.(`[arbiter] heartbeat response parse/commands error (ignored): ${String(err)}`);
+      }
+    }
+    return true;
+  } catch (err) {
+    opts.log?.(`[arbiter] heartbeat error (ignored): ${String(err)}`);
+    return false;
+  } finally {
+    if (!delivered && usage.length > 0) restoreUsage(usage);
+    if (!delivered && posture) safeCall(opts.posture?.restore);
+  }
+}
+function startHeartbeat(opts) {
+  assertSecureUrl(opts.serverUrl);
+  const baseMs = opts.intervalMs ?? 6e4;
+  let timer;
+  let stopped = false;
+  let inflight = Promise.resolve();
+  const jitter = () => {
+    const delta = baseMs * 0.1;
+    return baseMs - delta + Math.random() * 2 * delta;
+  };
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      inflight = send(opts, "due").finally(() => schedule());
+    }, jitter());
+    if (typeof timer.unref === "function") timer.unref();
+  };
+  schedule();
+  let final;
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    final ??= inflight.catch(() => void 0).then(() => send(opts, "final")).then(() => void 0, () => void 0);
+    return final;
+  };
+}
+
+// arbiter-core/src/daemon/ipc-posture.ts
+import { appendFileSync as appendFileSync2, existsSync as existsSync2, readFileSync as readFileSync6, renameSync as renameSync4, unlinkSync as unlinkSync5 } from "node:fs";
+import { join as join8 } from "node:path";
+function readOrEmpty(path) {
+  try {
+    return readFileSync6(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+var lineCount = (text2) => text2.split("\n").filter((line) => line.trim() !== "").length;
+var IpcPostureCounter = class {
+  pendingFailures = 0;
+  sentFailures = 0;
+  log;
+  sent;
+  constructor(runDir) {
+    this.log = runDir === void 0 ? void 0 : join8(runDir, "posture.jsonl");
+    this.sent = runDir === void 0 ? void 0 : join8(runDir, "posture.sent.jsonl");
+  }
+  noteAuthFailure() {
+    this.pendingFailures++;
+  }
+  take() {
+    this.sentFailures += this.pendingFailures;
+    this.pendingFailures = 0;
+    return { authFailures: this.sentFailures, unverifiedEvents: this.takeEvents() };
+  }
+  commit() {
+    this.sentFailures = 0;
+    if (this.sent === void 0) return;
+    try {
+      unlinkSync5(this.sent);
+    } catch {
+    }
+  }
+  restore() {
+    this.pendingFailures += this.sentFailures;
+    this.sentFailures = 0;
+  }
+  takeEvents() {
+    if (this.log === void 0 || this.sent === void 0) return 0;
+    const taking = `${this.log}.taking`;
+    try {
+      if (!existsSync2(taking)) renameSync4(this.log, taking);
+      appendFileSync2(this.sent, readOrEmpty(taking), { mode: 384 });
+      unlinkSync5(taking);
+    } catch {
+    }
+    return lineCount(readOrEmpty(this.sent));
+  }
+};
+
+// arbiter-core/src/daemon/run-dir-trust.ts
+import { rmSync as rmSync4 } from "node:fs";
+import { join as join9 } from "node:path";
+function secureRunDirAtStart(runDir, deps) {
+  const acl = secureWindowsRunDir(runDir, deps.exec, runDirTrustDir(deps.env));
+  if (!acl.ok) {
+    if (acl.reason === "acl-foreign") writeRunDirTrust(runDir, "failed", deps);
+    return acl;
+  }
+  if (readRunDirTrust(runDir, deps.env)?.state !== "failed") {
+    writeRunDirTrust(runDir, "ok", deps);
+    return acl;
+  }
+  return {
+    ok: true,
+    keyRotation: {
+      stillFailed: () => readRunDirTrust(runDir, deps.env)?.state === "failed",
+      removeKeyAndEndpoint: () => {
+        rmSync4(join9(runDir, "ipc-key"), { force: true });
+        rmSync4(join9(runDir, ENDPOINT_FILE), { force: true });
+      },
+      recordTrusted: () => writeRunDirTrust(runDir, "ok", deps)
+    }
+  };
+}
+
+// arbiter-core/src/lifecycle/install-id.ts
+import { createHash as createHash4, randomUUID } from "node:crypto";
+import { execFileSync as execFileSync4 } from "node:child_process";
+import { readFileSync as readFileSync7, mkdirSync as mkdirSync4 } from "node:fs";
+import { homedir as homedir4, hostname as osHostname } from "node:os";
+import { dirname as dirname5, join as join10 } from "node:path";
+function defaultInstallIdPath() {
+  return join10(homedir4(), ".config", "arbiter", "install-id");
+}
+function readLinuxMachineId() {
+  for (const p of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+    try {
+      const v = readFileSync7(p, "utf8").trim();
+      if (v) return v;
+    } catch {
+    }
+  }
+  return null;
+}
+function readDarwinMachineId() {
+  try {
+    const out = execFileSync4("ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], {
+      encoding: "utf8",
+      timeout: 3e3
+    });
+    const m = out.match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/);
+    return m?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+function readWindowsMachineId() {
+  try {
+    const out = execFileSync4(
+      "reg",
+      ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"],
+      { encoding: "utf8", timeout: 3e3 }
+    );
+    const m = out.match(/MachineGuid\s+REG_SZ\s+([0-9A-Fa-f-]+)/);
+    return m?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+function defaultReadMachineId(platform) {
+  switch (platform) {
+    case "linux":
+      return readLinuxMachineId();
+    case "darwin":
+      return readDarwinMachineId();
+    case "win32":
+      return readWindowsMachineId();
+    default:
+      return null;
+  }
+}
+function derive(seed, host) {
+  return createHash4("sha256").update(`${seed}|${host}`).digest("hex").slice(0, 32);
+}
+function tryRead(path) {
+  try {
+    const v = readFileSync7(path, "utf8").trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+function getOrCreateInstallId(opts = {}) {
+  const path = opts.path ?? defaultInstallIdPath();
+  const existing = tryRead(path);
+  if (existing) return existing;
+  const platform = opts.platform ?? process.platform;
+  const host = (opts.hostname ?? osHostname)();
+  const readMachineId = opts.readMachineId ?? defaultReadMachineId;
+  const randomSeed = opts.randomSeed ?? randomUUID;
+  const machineId = safeMachineId(readMachineId, platform, opts.log);
+  const seed = machineId ?? randomSeed();
+  const id = derive(seed, host);
+  return persistExclusive(path, id, opts.log);
+}
+function safeMachineId(readMachineId, platform, log) {
+  try {
+    return readMachineId(platform);
+  } catch (err) {
+    log?.(`[arbiter] machine-id read failed (using random fallback): ${String(err)}`);
+    return null;
+  }
+}
+function persistExclusive(path, id, log) {
+  try {
+    mkdirSync4(dirname5(path), { recursive: true });
+  } catch {
+  }
+  try {
+    createOwnerOnlyExclusive(path, id);
+    return id;
+  } catch (err) {
+    const code = err.code;
+    if (code === "EEXIST") {
+      const winner = tryRead(path);
+      if (winner) return winner;
+    }
+    log?.(`[arbiter] install-id persist failed (using in-memory id): ${String(err)}`);
+    return id;
+  }
+}
+
+// arbiter-core/src/lifecycle/version.ts
+import { readFileSync as readFileSync8 } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname as dirname6, join as join11 } from "node:path";
+var cached;
+function getDaemonVersion(env = process.env) {
+  const fromEnv = env["ARBITER_VERSION"];
+  if (fromEnv) return fromEnv;
+  if (cached !== void 0) return cached;
+  try {
+    const here = dirname6(fileURLToPath(import.meta.url));
+    const pkgPath = join11(here, "..", "..", "package.json");
+    const pkg = JSON.parse(readFileSync8(pkgPath, "utf8"));
+    cached = typeof pkg.version === "string" && pkg.version ? pkg.version : "0.0.0";
+  } catch {
+    cached = "0.0.0";
+  }
+  return cached;
+}
+
+// arbiter-core/src/quarantine/marker.ts
+import { readFileSync as readFileSync9, rmSync as rmSync5 } from "node:fs";
+import { join as join12 } from "node:path";
+import { homedir as homedir5 } from "node:os";
+var AGENT_QUARANTINE_DEVICE_MESSAGE = "LangGuard: this agent is quarantined. Contact your administrator.";
+var QUARANTINE_RESPONSE_HEADER = "x-langguard-quarantine";
+var AI_APP_ID_REQUEST_HEADER = "x-langguard-ai-app-id";
+var QUARANTINE_HEADER_NONE = "none";
+var QUARANTINE_APPLIED_RULE = "agent_quarantine";
+var MAX_ID_LENGTH = 128;
+function quarantineMarkerPath(env = process.env) {
+  const fromEnv = (env["ARBITER_QUARANTINE_FILE"] ?? "").trim();
+  if (fromEnv) return fromEnv;
+  return join12(homedir5(), ".config", "arbiter", "quarantine.json");
+}
+function validId(v) {
+  return typeof v === "string" && v.trim().length > 0 && v.length <= MAX_ID_LENGTH;
+}
+function validExpiry(v) {
+  return v === null || typeof v === "string" && v.length > 0 && !Number.isNaN(Date.parse(v));
+}
+function parseQuarantineHeader(value) {
+  if (value == null) return void 0;
+  const v = value.trim();
+  if (v === QUARANTINE_HEADER_NONE) return null;
+  const sep = v.indexOf(";");
+  if (sep <= 0) return void 0;
+  const id = v.slice(0, sep).trim();
+  const exp = v.slice(sep + 1).trim();
+  if (!validId(id)) return void 0;
+  if (exp && Number.isNaN(Date.parse(exp))) return void 0;
+  return { id, expiresAt: exp || null };
+}
+function parseQuarantineField(value) {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+  const v = value;
+  if (!validId(v["id"])) return void 0;
+  const exp = v["expiresAt"] === void 0 ? null : v["expiresAt"];
+  if (!validExpiry(exp)) return void 0;
+  return { id: v["id"].trim(), expiresAt: exp };
+}
+function isExpired(state2, nowMs) {
+  if (!state2.expiresAt) return false;
+  const t = Date.parse(state2.expiresAt);
+  return Number.isFinite(t) && t <= nowMs;
+}
+function readQuarantineMarker(io = {}) {
+  const path = io.path ?? quarantineMarkerPath();
+  const nowMs = (io.now ?? Date.now)();
+  let raw;
+  try {
+    raw = readFileSync9(path, "utf8");
+  } catch {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = void 0;
+  }
+  const state2 = parseQuarantineField(parsed);
+  if (!state2) {
+    io.log?.(`[quarantine] marker at ${path} is malformed \u2014 treated as present (fail-closed)`);
+    return { id: "unknown", expiresAt: null, learnedAt: new Date(nowMs).toISOString() };
+  }
+  if (isExpired(state2, nowMs)) {
+    deleteQuarantineMarker({ ...io, path });
+    return null;
+  }
+  const learnedAt = parsed && typeof parsed["learnedAt"] === "string" ? parsed["learnedAt"] : new Date(nowMs).toISOString();
+  return { ...state2, learnedAt };
+}
+function writeQuarantineMarker(state2, io = {}) {
+  const path = io.path ?? quarantineMarkerPath();
+  const nowMs = (io.now ?? Date.now)();
+  const marker = {
+    id: state2.id,
+    expiresAt: state2.expiresAt,
+    learnedAt: new Date(nowMs).toISOString()
+  };
+  try {
+    writeOwnerOnly(path, `${JSON.stringify(marker)}
+`);
+  } catch (err) {
+    io.log?.(`[quarantine] marker write problem at ${path}: ${String(err)}`);
+  }
+}
+function deleteQuarantineMarker(io = {}) {
+  const path = io.path ?? quarantineMarkerPath();
+  try {
+    rmSync5(path, { force: true });
+  } catch (err) {
+    io.log?.(`[quarantine] marker delete problem at ${path}: ${String(err)}`);
+  }
+}
+function applyQuarantineAnswer(answer, io = {}) {
+  if (answer === void 0) return;
+  if (answer === null) {
+    deleteQuarantineMarker(io);
+    return;
+  }
+  const nowMs = (io.now ?? Date.now)();
+  if (isExpired(answer, nowMs)) {
+    deleteQuarantineMarker(io);
+    return;
+  }
+  const current = readQuarantineMarker(io);
+  if (current && current.id === answer.id && current.expiresAt === answer.expiresAt) return;
+  writeQuarantineMarker(answer, io);
+}
+var DeviceQuarantine = class {
+  io;
+  constructor(io = {}) {
+    this.io = { ...io, path: io.path ?? quarantineMarkerPath() };
+  }
+  get path() {
+    return this.io.path;
+  }
+  /** The active marker, or null. Deletes an expired marker. */
+  read() {
+    return readQuarantineMarker(this.io);
+  }
+  /** Apply one server answer (see applyQuarantineAnswer). Never throws. */
+  apply(answer) {
+    try {
+      applyQuarantineAnswer(answer, this.io);
+    } catch (err) {
+      this.io.log?.(`[quarantine] apply error (ignored): ${String(err)}`);
+    }
+  }
+  /** The loopback reply field: `{ id, expiresAt }` or null. */
+  replyField() {
+    const m = this.read();
+    return m ? { id: m.id, expiresAt: m.expiresAt } : null;
+  }
+  /** The heartbeat field: `{ id }` or null. */
+  heartbeatField() {
+    const m = this.read();
+    return m ? { id: m.id } : null;
+  }
+};
+var activeDevice = null;
+function enableDeviceQuarantine(io = {}) {
+  activeDevice = new DeviceQuarantine(io);
+  return activeDevice;
+}
+function activeDeviceQuarantine() {
+  return activeDevice;
+}
+
+// arbiter-core/src/quarantine/device-context.ts
+var HARNESS_REQUEST_HEADER = "x-langguard-harness";
+var USER_ID_REQUEST_HEADER = "x-langguard-user-id";
+var DEVICE_HARNESSES = /* @__PURE__ */ new Set([
+  "claude",
+  "codex",
+  "cursor",
+  "antigravity",
+  "shell"
+]);
+var MAX_USER_ID_LENGTH = 256;
+function headerSafe(v) {
+  return /^[\x20-\x7e]+$/.test(v);
+}
+var DeviceContext = class {
+  harnesses = /* @__PURE__ */ new Set();
+  userId;
+  /** Record a harness that this daemon serves. Unknown literals are ignored. */
+  noteHarness(harness) {
+    if (typeof harness !== "string") return;
+    const h = harness.trim().toLowerCase();
+    if (DEVICE_HARNESSES.has(h)) this.harnesses.add(h);
+  }
+  /** Record the user_id that this daemon reported on a hooks call. */
+  noteUserId(userId) {
+    if (typeof userId !== "string") return;
+    const u = userId.trim();
+    if (!u || u.length > MAX_USER_ID_LENGTH || !headerSafe(u)) return;
+    this.userId = u;
+  }
+  /** The harness literals in a stable order. */
+  harnessList() {
+    return [...DEVICE_HARNESSES].filter((h) => this.harnesses.has(h));
+  }
+  /** The last reported user_id, or undefined. */
+  lastUserId() {
+    return this.userId;
+  }
+  /** The request headers of a bundle poll. A value that is not known is left out. */
+  requestHeaders() {
+    const out = {};
+    const list = this.harnessList();
+    if (list.length > 0) out[HARNESS_REQUEST_HEADER] = list.join(",");
+    if (this.userId) out[USER_ID_REQUEST_HEADER] = this.userId;
+    return out;
+  }
+};
+var activeContext = null;
+function enableDeviceContext() {
+  activeContext = new DeviceContext();
+  return activeContext;
+}
+function activeDeviceContext() {
+  return activeContext;
+}
+
+// arbiter-core/src/daemon/session-state.ts
+function verdictCacheKey(tool, argsHash, bundleRevision) {
+  return `${bundleRevision}\0${tool}\0${argsHash ?? ""}`;
+}
+var SessionStore = class {
+  // Map insertion order == recency order: a touched session is deleted+reinserted to the tail,
+  // so the head is always the least-recently-used.
+  sessions = /* @__PURE__ */ new Map();
+  maxSessions;
+  ttlMs;
+  maxActions;
+  stopBlockCap;
+  allowTtlMs;
+  maxUserHosts;
+  maxCachedVerdicts;
+  now;
+  constructor(opts = {}, now = () => Date.now()) {
+    this.maxSessions = opts.maxSessions ?? 50;
+    this.ttlMs = opts.ttlMs ?? 4 * 60 * 60 * 1e3;
+    this.maxActions = opts.maxActions ?? 500;
+    this.stopBlockCap = opts.stopBlockCap ?? 2;
+    this.allowTtlMs = opts.allowTtlMs ?? 60 * 1e3;
+    this.maxUserHosts = opts.maxUserHosts ?? 200;
+    this.maxCachedVerdicts = opts.maxCachedVerdicts ?? 1e3;
+    this.now = now;
+  }
+  touch(sessionId) {
+    this.evictExpired();
+    let entry = this.sessions.get(sessionId);
+    if (entry) {
+      this.sessions.delete(sessionId);
+    } else {
+      entry = { lastSeen: 0, actions: [], verdictCache: /* @__PURE__ */ new Map(), stopBlockCount: 0, userHosts: /* @__PURE__ */ new Set() };
+    }
+    entry.lastSeen = this.now();
+    this.sessions.set(sessionId, entry);
+    this.evictLru();
+    return entry;
+  }
+  evictExpired() {
+    const cutoff = this.now() - this.ttlMs;
+    for (const [id, e] of this.sessions) {
+      if (e.lastSeen < cutoff) this.sessions.delete(id);
+    }
+  }
+  evictLru() {
+    while (this.sessions.size > this.maxSessions) {
+      const oldest = this.sessions.keys().next().value;
+      if (oldest === void 0) break;
+      this.sessions.delete(oldest);
+    }
+  }
+  recordAction(sessionId, action) {
+    const e = this.touch(sessionId);
+    e.actions.push(action);
+    if (e.actions.length > this.maxActions) {
+      e.actions.splice(0, e.actions.length - this.maxActions);
+    }
+  }
+  recentActions(sessionId, n) {
+    const e = this.sessions.get(sessionId);
+    if (!e) return [];
+    return e.actions.slice(-n);
+  }
+  getCachedVerdict(sessionId, key, bundleRevision) {
+    const e = this.sessions.get(sessionId);
+    if (!e) return void 0;
+    const hit = e.verdictCache.get(key);
+    if (!hit) return void 0;
+    if (hit.bundleRevision !== bundleRevision) {
+      e.verdictCache.delete(key);
+      return void 0;
+    }
+    if (hit.verdict === "ALLOW" && this.now() - hit.cachedAt > this.allowTtlMs) {
+      e.verdictCache.delete(key);
+      return void 0;
+    }
+    return hit;
+  }
+  setCachedVerdict(sessionId, key, value) {
+    const e = this.touch(sessionId);
+    if (!e.verdictCache.has(key) && e.verdictCache.size >= this.maxCachedVerdicts) {
+      const oldest = e.verdictCache.keys().next().value;
+      if (oldest !== void 0) e.verdictCache.delete(oldest);
+    }
+    e.verdictCache.set(key, { ...value, cachedAt: this.now() });
+  }
+  /**
+   * Keep the hosts that the user named in a prompt. A new host can change a verdict of the
+   * unlisted host policy, so it drops the verdict cache of the session.
+   */
+  addUserHosts(sessionId, hosts) {
+    const e = this.touch(sessionId);
+    let added = false;
+    for (const host of hosts) {
+      if (!e.userHosts.delete(host)) added = true;
+      e.userHosts.add(host);
+    }
+    for (const oldest of e.userHosts) {
+      if (e.userHosts.size <= this.maxUserHosts) break;
+      e.userHosts.delete(oldest);
+    }
+    if (added) e.verdictCache.clear();
+  }
+  /** The hosts that the user named in this session, oldest first. */
+  userHosts(sessionId) {
+    const e = this.sessions.get(sessionId);
+    return e ? [...e.userHosts] : [];
+  }
+  /**
+   * Stop loop-guard. Returns true if a Stop block should still be issued (under the
+   * per-session cap), and increments the counter. Self-owned — does NOT depend on
+   * Claude Code's `stop_hook_active` (plan §6, R7).
+   */
+  shouldBlockStop(sessionId) {
+    const e = this.touch(sessionId);
+    if (e.stopBlockCount >= this.stopBlockCap) return false;
+    e.stopBlockCount += 1;
+    return true;
+  }
+  /** Reset the Stop guard — called when the session does any non-Stop work again. */
+  resetStopGuard(sessionId) {
+    const e = this.sessions.get(sessionId);
+    if (e) e.stopBlockCount = 0;
+  }
+  /** Visible for tests/introspection. */
+  size() {
+    return this.sessions.size;
+  }
+  /**
+   * Drop a single session outright (all state: action log, verdict cache, Stop guard).
+   * Used by the hosted PrefixingSessionStore to enforce the per-client session quota
+   * by evicting a client's OWN least-recently-used session — never another client's
+   * (remote-daemon plan §4.3). A no-op when the session is absent.
+   */
+  delete(sessionId) {
+    this.sessions.delete(sessionId);
+  }
+};
+
+// arbiter-core/src/bundle/bundle-sync.ts
+var import_undici3 = __toESM(require_undici(), 1);
+import { createHash as createHash5 } from "node:crypto";
+
+// arbiter-core/src/bundle/bundle-cache.ts
+import {
+  readFileSync as readFileSync10,
+  writeFileSync as writeFileSync4,
+  mkdirSync as mkdirSync5,
+  renameSync as renameSync5,
+  existsSync as existsSync3,
+  mkdtempSync as mkdtempSync3,
+  rmSync as rmSync6
+} from "node:fs";
+import { join as join13, dirname as dirname7 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+function defaultBundleBaseDir() {
+  return process.env["ARBITER_BUNDLE_DIR"] ?? join13(homedir6(), ".config", "arbiter", "bundle");
+}
+function assertSafeTenant(tenant) {
+  if (typeof tenant !== "string" || tenant.trim() === "") {
+    throw new Error("bundle cache: tenant must be a non-empty string");
+  }
+  if (tenant.includes("\0") || tenant.includes("/") || tenant.includes("\\") || tenant === "." || tenant === "..") {
+    throw new Error(
+      `bundle cache: unsafe tenant identifier: ${JSON.stringify(tenant)}`
+    );
+  }
+}
+function tenantDir(tenant, baseDir) {
+  assertSafeTenant(tenant);
+  return join13(baseDir, tenant);
+}
+function bundleFile(tenant, baseDir) {
+  return join13(tenantDir(tenant, baseDir), "bundle.tar.gz");
+}
+function etagFile(tenant, baseDir) {
+  return join13(tenantDir(tenant, baseDir), "bundle.etag");
+}
+function revisionFile(tenant, baseDir) {
+  return join13(tenantDir(tenant, baseDir), "bundle.revision");
+}
+function atomicWrite(destPath, data) {
+  const dir = dirname7(destPath);
+  mkdirSync5(dir, { recursive: true });
+  const tmpDir = mkdtempSync3(join13(dir, ".arbiter-cache-tmp-"));
+  const tmpFile = join13(tmpDir, "tmp");
+  if (typeof data === "string") {
+    writeFileSync4(tmpFile, data, "utf8");
+  } else {
+    writeFileSync4(tmpFile, data);
+  }
+  renameSync5(tmpFile, destPath);
+}
+function writeBundleCache(tenant, entry, baseDir = defaultBundleBaseDir()) {
+  atomicWrite(bundleFile(tenant, baseDir), entry.bundleBytes);
+  atomicWrite(etagFile(tenant, baseDir), entry.etag);
+  atomicWrite(revisionFile(tenant, baseDir), entry.revision);
+}
+function readBundleCache(tenant, baseDir = defaultBundleBaseDir()) {
+  const bf = bundleFile(tenant, baseDir);
+  const ef = etagFile(tenant, baseDir);
+  const rf = revisionFile(tenant, baseDir);
+  if (!existsSync3(bf) || !existsSync3(ef) || !existsSync3(rf)) return null;
+  try {
+    const bundleBytes = readFileSync10(bf);
+    const etag = readFileSync10(ef, "utf8").trim();
+    const revision = readFileSync10(rf, "utf8").trim();
+    return { bundleBytes, etag, revision };
+  } catch {
+    return null;
+  }
+}
+function getCachedEtag(tenant, baseDir = defaultBundleBaseDir()) {
+  const ef = etagFile(tenant, baseDir);
+  try {
+    return readFileSync10(ef, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+function getCachedRevision(tenant, baseDir = defaultBundleBaseDir()) {
+  const rf = revisionFile(tenant, baseDir);
+  try {
+    return readFileSync10(rf, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+// arbiter-core/src/bundle/bundle-sync.ts
+var LONG_POLL_SECONDS = 20;
+var LONG_POLL_FOLLOW_MS = 250;
+var LONG_POLL_RETRY_MS = 3e3;
+var LONG_POLL_RETRIES_MAX = 5;
+var MIN_HELD_MS = 5e3;
+var RAPID_ACTIVATION_MS = 5e3;
+var RAPID_BACKOFF_MS = [1e3, 3e3];
+var BundleSync = class {
+  opts;
+  timer = null;
+  running = false;
+  supportsWait = false;
+  retries = 0;
+  activatedAt = 0;
+  rapid = false;
+  currentRevision = "";
+  aiAppId;
+  onQuarantine;
+  deviceHeaders;
+  constructor(opts) {
+    assertSecureUrl(opts.serverUrl);
+    assertSafeTenant(opts.tenant);
+    this.opts = {
+      serverUrl: opts.serverUrl.replace(/\/$/, ""),
+      bearer: opts.bearer,
+      tenant: opts.tenant,
+      bundleCacheDir: opts.bundleCacheDir ?? defaultBundleBaseDir(),
+      pollIntervalMs: opts.pollIntervalMs ?? 7e3,
+      // eslint-disable-next-line no-console -- default log sink for a standalone client package that ships without the webapp logger; callers inject opts.log to redirect.
+      log: opts.log ?? ((msg) => console.log(`[bundle-sync] ${msg}`)),
+      onActivate: opts.onActivate ?? null
+    };
+    this.aiAppId = opts.aiAppId?.trim() || void 0;
+    this.onQuarantine = opts.onQuarantine;
+    this.deviceHeaders = opts.deviceHeaders;
+    this.currentRevision = getCachedRevision(this.opts.tenant, this.opts.bundleCacheDir);
+  }
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.schedulePoll(LONG_POLL_FOLLOW_MS);
+  }
+  stop() {
+    this.running = false;
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+  schedulePoll(delayMs) {
+    if (!this.running) return;
+    const base = this.opts.pollIntervalMs;
+    const jitter = Math.floor(Math.random() * 4e3) - 2e3;
+    const delay = delayMs ?? Math.max(1e3, base + jitter);
+    this.timer = setTimeout(() => {
+      this.poll().then(
+        (next) => this.schedulePoll(next ?? void 0),
+        (err) => {
+          this.opts.log(`Poll error: ${String(err)}`);
+          this.schedulePoll();
+        }
+      );
+    }, delay);
+    if (this.timer.unref) this.timer.unref();
+  }
+  /**
+   * Hand the `x-langguard-quarantine` header to onQuarantine. Absent or malformed →
+   * no call (a failed or old answer must never delete the marker). Never throws.
+   */
+  readQuarantineHeader(resp) {
+    if (!this.onQuarantine) return;
+    try {
+      const answer = parseQuarantineHeader(resp.headers.get(QUARANTINE_RESPONSE_HEADER));
+      if (answer !== void 0) this.onQuarantine(answer);
+    } catch (err) {
+      this.opts.log(`quarantine header handling error (ignored): ${String(err)}`);
+    }
+  }
+  /** The delay before the next poll when it must not wait for the interval, or null. */
+  async poll() {
+    const next = await this.pollOnce();
+    if (next === "held") {
+      this.supportsWait = true;
+      this.retries = 0;
+      const [min, max] = RAPID_BACKOFF_MS;
+      return this.rapid ? min + Math.floor(Math.random() * (max - min)) : LONG_POLL_FOLLOW_MS;
+    }
+    if (next === "failed") {
+      if (!this.supportsWait || this.retries >= LONG_POLL_RETRIES_MAX) return null;
+      this.retries += 1;
+      return LONG_POLL_RETRY_MS;
+    }
+    this.supportsWait = false;
+    return null;
+  }
+  /** One poll. Exposed for tests; production calls it from the timer. */
+  async pollOnce() {
+    this.rapid = false;
+    const etag = getCachedEtag(this.opts.tenant, this.opts.bundleCacheDir);
+    const url2 = `${this.opts.serverUrl}/api/arbiter/bundle`;
+    const headers = {
+      "Authorization": `Bearer ${this.opts.bearer}`,
+      "Prefer": `wait=${LONG_POLL_SECONDS}`
+    };
+    if (etag) headers["If-None-Match"] = etag;
+    if (this.aiAppId) headers[AI_APP_ID_REQUEST_HEADER] = this.aiAppId;
+    if (this.deviceHeaders) {
+      try {
+        for (const [k, v] of Object.entries(this.deviceHeaders())) {
+          if (k === HARNESS_REQUEST_HEADER || k === USER_ID_REQUEST_HEADER) headers[k] = v;
+        }
+      } catch (err) {
+        this.opts.log(`device identity headers error (ignored): ${String(err)}`);
+      }
+    }
+    const startedAt = Date.now();
+    let resp;
+    try {
+      resp = await (0, import_undici3.fetch)(url2, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(etag ? (LONG_POLL_SECONDS + 10) * 1e3 : 15e3)
+      });
+    } catch (err) {
+      this.opts.log(`Bundle poll network error: ${String(err)}`);
+      return "failed";
+    }
+    if (resp.status === 200 || resp.status === 304) this.readQuarantineHeader(resp);
+    const held = resp.headers.get("preference-applied") !== null;
+    if (resp.status === 304) {
+      return held && Date.now() - startedAt >= MIN_HELD_MS ? "held" : "plain";
+    }
+    if (resp.status === 503) {
+      this.opts.log("Bundle not ready (503 bundle_not_ready), using last-good on disk");
+      return "failed";
+    }
+    if (!resp.ok) {
+      this.opts.log(`Bundle poll HTTP ${resp.status}`);
+      return "failed";
+    }
+    const newEtag = resp.headers.get("etag") ?? "";
+    const newRevision = newEtag.replace(/^"(.*)"$/, "$1") || newEtag || Date.now().toString();
+    if (this.currentRevision && newRevision === this.currentRevision) {
+      return held ? "held" : "plain";
+    }
+    const bundleBytes = Buffer.from(await resp.arrayBuffer());
+    const serverContentSha = resp.headers.get("x-bundle-sha256");
+    if (serverContentSha) {
+      const actualSha = createHash5("sha256").update(bundleBytes).digest("hex");
+      if (actualSha !== serverContentSha) {
+        this.opts.log(
+          `Bundle integrity check FAILED: server claims sha256=${serverContentSha} but got ${actualSha}. Discarding download \u2014 keeping last-good on disk.`
+        );
+        return "failed";
+      }
+    }
+    writeBundleCache(this.opts.tenant, {
+      bundleBytes,
+      etag: newEtag,
+      revision: newRevision
+    }, this.opts.bundleCacheDir);
+    this.currentRevision = newRevision;
+    this.rapid = Date.now() - this.activatedAt < RAPID_ACTIVATION_MS;
+    this.activatedAt = Date.now();
+    setBundleRevision(newRevision);
+    this.opts.log(`Bundle synced: revision=${newRevision} (${bundleBytes.length} bytes)`);
+    const bundlePath = `${this.opts.bundleCacheDir}/${this.opts.tenant}/bundle.tar.gz`;
+    this.opts.onActivate?.(bundlePath, newRevision);
+    return held ? "held" : "plain";
+  }
+};
+
+// arbiter-core/src/bundle/machine-opa.ts
+var import_undici5 = __toESM(require_undici(), 1);
+import { execFile } from "node:child_process";
+import { createHash as createHash6 } from "node:crypto";
+import { closeSync as closeSync5, constants as fsConstants5, existsSync as existsSync4, openSync as openSync5, readFileSync as readFileSync11, renameSync as renameSync6, statSync as statSync2, unlinkSync as unlinkSync6, writeSync as writeSync5 } from "node:fs";
+import { request } from "node:http";
+import { join as join14 } from "node:path";
+
+// arbiter-core/src/decision/local-eval.ts
+var import_undici4 = __toESM(require_undici(), 1);
+
+// arbiter-core/src/contract/defaults.ts
+var DEFAULT_CATASTROPHIC_DENY_LIST = [
+  "rm -rf /",
+  "rm -rf ~",
+  "mkfs.",
+  "dd if=",
+  ":(){:|:&};:",
+  "git push --force",
+  "git push -f"
+];
+var PII_SCAN_MAX_CHARS_FALLBACK = 1e4;
+
+// arbiter-core/src/decision/local-eval.ts
+var LocalOpaClient = class {
+  baseUrl;
+  timeoutMs;
+  dispatcher;
+  pinned;
+  constructor(opts) {
+    if (opts.socketPath !== void 0) {
+      this.baseUrl = "http://localhost";
+      this.dispatcher = new import_undici4.Agent({ connect: { socketPath: opts.socketPath } });
+    } else if (opts.baseUrl !== void 0) {
+      this.baseUrl = opts.baseUrl.replace(/\/$/, "");
+      this.dispatcher = void 0;
+    } else {
+      throw new TypeError("LocalOpaClient needs a socketPath or a baseUrl");
+    }
+    this.timeoutMs = opts.timeoutMs ?? 500;
+    this.pinned = opts.pinned;
+  }
+  /**
+   * Evaluate a Rego package/rule with the given input.
+   * Returns { available: false } when the sidecar is not reachable or the
+   * bundle is not yet loaded (OPA returns 404 for an unknown package).
+   */
+  async evalRule(regoPackage, regoRule, input2) {
+    const path = `${regoPackage.replace(/\./g, "/")}/${regoRule}`;
+    const url2 = `${this.baseUrl}/v1/data/${path}`;
+    let resp;
+    try {
+      resp = await (0, import_undici4.fetch)(url2, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: input2 }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+        ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
+      });
+    } catch {
+      return { available: false };
+    }
+    if (resp.status === 404) {
+      return { available: false };
+    }
+    if (!resp.ok) {
+      return { available: false };
+    }
+    const data = await resp.json();
+    return { available: true, result: data.result };
+  }
+  /**
+   * Health check — returns true when the OPA sidecar is up.
+   */
+  async isHealthy() {
+    try {
+      const resp = await (0, import_undici4.fetch)(`${this.baseUrl}/health`, {
+        method: "GET",
+        signal: AbortSignal.timeout(2e3),
+        ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  }
+};
+async function localEval(input2, client) {
+  const phase = input2.phase ? { phase: input2.phase } : {};
+  if (client.pinned && !await client.pinned().catch(() => false)) return { available: false };
+  const tierResult = await client.evalRule("langguard.scope_tier", "tier", {
+    tool: input2.tool,
+    tenant_id: input2.tenant_id,
+    ...phase
+  });
+  if (!tierResult.available) {
+    return { available: false };
+  }
+  const rawTier = tierResult.result;
+  const scopeTier = isRiskTier(rawTier) ? rawTier : null;
+  const violationsInput = {
+    tool: input2.tool,
+    tenant_id: input2.tenant_id,
+    session_actions: input2.session_actions ?? [],
+    ...phase,
+    ...input2.raw_tool ? { raw_tool: input2.raw_tool } : {},
+    ...input2.agent_name ? { agent_name: input2.agent_name } : {},
+    ...input2.ai_app_id ? { ai_app_id: input2.ai_app_id } : {}
+  };
+  const violationsResult = await client.evalRule(
+    "langguard.violations",
+    "result",
+    violationsInput
+  );
+  const violations = violationsResult.available ? Array.isArray(violationsResult.result) ? violationsResult.result : [] : [];
+  const approvalResult = await client.evalRule(
+    "langguard.violations",
+    "approval_status",
+    violationsInput
+  );
+  const approvalAuthoritative = approvalResult.available && isApprovalStatus(approvalResult.result);
+  const approvalStatus = approvalAuthoritative ? approvalResult.result : "unresolved";
+  const modeResult = await client.evalRule(
+    "langguard.violations",
+    "effective_mode",
+    violationsInput
+  );
+  const modeAuthoritative = modeResult.available && (modeResult.result === "enforce" || modeResult.result === "permissive");
+  const mode = modeAuthoritative && modeResult.result === "permissive" ? "permissive" : "enforce";
+  const remoteOnlyResult = await client.evalRule(
+    "langguard.violations",
+    "remote_only_classes_active",
+    violationsInput
+  );
+  const remoteOnlyClassesActive = !(remoteOnlyResult.available && remoteOnlyResult.result === false);
+  const windowResult = await client.evalRule(
+    "langguard.violations",
+    "pii_scan_max_chars",
+    violationsInput
+  );
+  const piiScanMaxChars = windowResult.available && typeof windowResult.result === "number" && Number.isFinite(windowResult.result) && windowResult.result > 0 ? windowResult.result : PII_SCAN_MAX_CHARS_FALLBACK;
+  if (client.pinned && !await client.pinned().catch(() => false)) return { available: false };
+  return {
+    available: true,
+    violations,
+    scopeTier,
+    approvalStatus,
+    approvalAuthoritative,
+    mode,
+    modeAuthoritative,
+    remoteOnlyClassesActive,
+    piiScanMaxChars
+  };
+}
+function isRiskTier(value) {
+  return value === "low" || value === "medium" || value === "high" || value === "critical";
+}
+function isApprovalStatus(value) {
+  return value === "approved" || value === "not_approved" || value === "banned" || value === "unresolved";
+}
+
+// arbiter-core/src/contract/opa-launch.ts
+var OPA_BEARER_ENV = "ARBITER_OPA_BEARER";
+var OPA_PUBKEY_ENV = "ARBITER_OPA_PUBKEY";
+var OPA_SERVICE = "langguard";
+var OPA_BUNDLE = "arbiter";
+var OPA_KEY_NAME = "langguard";
+var OPA_SIGNING_ALGORITHM = "RS256";
+var OPA_KEY_LABEL = "arbiter_key";
+var OPA_LONG_POLL_SECONDS = 20;
+var OPA_POLL_MIN_SECONDS = 30;
+var OPA_POLL_MAX_SECONDS = 60;
+var OPA_LAUNCH_VERSION = "v2";
+var OPA_LAUNCH_LABEL = "arbiter_launch";
+var OPA_BUNDLE_PROFILE_HEADER = "X-Arbiter-Bundle-Profile";
+var OPA_BUNDLE_PROFILE_LOCAL = "local";
+var SOCKET_PATH_LIMIT2 = 100;
+var K = new Uint32Array([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+var rotr = (x, n) => x >>> n | x << 32 - n;
+function sha256Hex2(text2) {
+  const bytes = new TextEncoder().encode(text2);
+  const total = bytes.length + 9 + 63 & ~63;
+  const block = new Uint8Array(total);
+  block.set(bytes);
+  block[bytes.length] = 128;
+  const view = new DataView(block.buffer);
+  view.setUint32(total - 8, Math.floor(bytes.length * 8 / 4294967296));
+  view.setUint32(total - 4, bytes.length * 8 >>> 0);
+  const h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+  const w = new Uint32Array(64);
+  for (let at2 = 0; at2 < total; at2 += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(at2 + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a2 = w[i - 15];
+      const b2 = w[i - 2];
+      w[i] = w[i - 16] + (rotr(a2, 7) ^ rotr(a2, 18) ^ a2 >>> 3) + w[i - 7] + (rotr(b2, 17) ^ rotr(b2, 19) ^ b2 >>> 10) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] >>> 0;
+      const t2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + (a & b ^ a & c ^ b & c) >>> 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = d + t1 >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = t1 + t2 >>> 0;
+    }
+    [a, b, c, d, e, f, g, hh].forEach((v, i) => {
+      h[i] = h[i] + v >>> 0;
+    });
+  }
+  return [...h].map((v) => v.toString(16).padStart(8, "0")).join("");
+}
+var trimmed = (host) => host.trim().replace(/\/+$/, "").toLowerCase();
+var hostHash = (host) => sha256Hex2(trimmed(host)).slice(0, 16);
+var opaDir = (home) => `${home.replace(/\/+$/, "")}/.config/arbiter/opa`;
+var opaSocketPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.sock`;
+var opaLogPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.log`;
+var opaPersistDir = (home, host) => `${opaDir(home)}/${hostHash(host)}.bundles`;
+var opaStartLockPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.start`;
+var socketPathFits = (path) => new TextEncoder().encode(path).length < SOCKET_PATH_LIMIT2;
+var opaKeyFingerprint = (publicKeyPem) => `fp-${sha256Hex2(publicKeyPem.trim()).slice(0, 16)}`;
+var OPA_AUTHZ_INSTANCE_LABEL = "arbiter_instance";
+var OPA_AUTHZ_DIGEST_LABEL = "arbiter_authz";
+var envRef = (name) => `\${${name}}`;
+function opaLaunchArgs(options) {
+  const host = options.host.trim().replace(/\/+$/, "");
+  const bundle = `bundles.${OPA_BUNDLE}`;
+  const service = `services.${OPA_SERVICE}`;
+  const sets = [
+    `${service}.url=${host}/api/arbiter`,
+    `${service}.credentials.bearer.token=${envRef(options.bearerEnv)}`,
+    `${service}.headers.${OPA_BUNDLE_PROFILE_HEADER}=${OPA_BUNDLE_PROFILE_LOCAL}`,
+    `${bundle}.service=${OPA_SERVICE}`,
+    `${bundle}.resource=bundle`,
+    `${bundle}.persist=true`,
+    `${bundle}.polling.long_polling_timeout_seconds=${OPA_LONG_POLL_SECONDS}`,
+    `${bundle}.polling.min_delay_seconds=${OPA_POLL_MIN_SECONDS}`,
+    `${bundle}.polling.max_delay_seconds=${OPA_POLL_MAX_SECONDS}`,
+    `persistence_directory=${options.persistDir}`,
+    `labels.${OPA_AUTHZ_INSTANCE_LABEL}=${options.authz.instance}`,
+    `labels.${OPA_AUTHZ_DIGEST_LABEL}=${options.authz.digest}`,
+    `labels.${OPA_LAUNCH_LABEL}=${OPA_LAUNCH_VERSION}`
+  ];
+  if (options.signing !== void 0) {
+    sets.push(
+      `keys.${OPA_KEY_NAME}.key=${envRef(options.signing.keyEnv)}`,
+      `keys.${OPA_KEY_NAME}.algorithm=${OPA_SIGNING_ALGORITHM}`,
+      `${bundle}.signing.keyid=${OPA_KEY_NAME}`
+    );
+    if (options.signing.scope !== void 0) sets.push(`${bundle}.signing.scope=${options.signing.scope}`);
+    if (options.signing.fingerprint !== void 0) sets.push(`labels.${OPA_KEY_LABEL}=${options.signing.fingerprint}`);
+  }
+  return [
+    "run",
+    "--server",
+    "--addr",
+    `unix://${options.socketPath}`,
+    "--unix-socket-perm",
+    "700",
+    "--authorization=basic",
+    "--log-level",
+    "error",
+    "--log-format",
+    "json",
+    ...sets.flatMap((set3) => ["--set", set3]),
+    options.authz.path
+  ];
+}
+
+// arbiter-core/src/bundle/machine-opa-connect.ts
+var PROBE_MS2 = 300;
+var START_WAIT_MS = 1e4;
+var BUNDLE_WAIT_MS = 3e3;
+var LOCK_STALE_MS2 = 2e4;
+var POLL_MS2 = 200;
+var BUNDLE_PERIOD_MS = 6e4;
+var STUCK_MS = 3 * BUNDLE_PERIOD_MS;
+var DOWNLOAD_MS = 12e4;
+var SCOPE_SHAPE = /^[A-Za-z0-9._-]{1,128}$/;
+var TOKEN_SHAPE = /^[A-Za-z0-9_-]+$/;
+var ASSETS = {
+  "Darwin arm64": "opa_darwin_arm64",
+  "Darwin x86_64": "opa_darwin_amd64",
+  "Linux x86_64": "opa_linux_amd64",
+  "Linux aarch64": "opa_linux_arm64_static",
+  "Linux arm64": "opa_linux_arm64_static"
+};
+var isPublicKey = (value) => typeof value === "string" && value.includes("PUBLIC KEY");
+function heldSigningOf(stored, host) {
+  const { host: from, scope, key } = typeof stored === "object" && stored !== null ? stored : {};
+  return from === host && typeof scope === "string" && SCOPE_SHAPE.test(scope) && isPublicKey(key) ? { key, scope } : null;
+}
+var regexEscape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var failed = (cause) => ({ local: "off-failed", cause });
+async function within(io, work, ms) {
+  const stop = new AbortController();
+  const late = io.sleep(ms, stop.signal).then(() => "late", () => "late");
+  try {
+    return await Promise.race([work.then((value) => ({ value }), () => "failed"), late]);
+  } finally {
+    stop.abort();
+  }
+}
+var settle = (io, ms) => io.sleep(ms, new AbortController().signal).catch(() => void 0);
+async function ran(io, argv, init) {
+  try {
+    return await io.run(argv, init);
+  } catch {
+    return null;
+  }
+}
+async function probeOpa(io, socketPath) {
+  const answer = await within(io, io.fetch("http://localhost/health?bundles", { socketPath }), PROBE_MS2);
+  if (answer === "late") return "busy";
+  if (answer === "failed") return "down";
+  return answer.value.status === 200 ? "ready" : "loading";
+}
+async function opaRevision(io, socketPath) {
+  const answer = await within(io, io.fetch("http://localhost/v1/data/system/bundles/arbiter/manifest/revision", { socketPath }), PROBE_MS2);
+  if (answer === "late" || answer === "failed" || answer.value.status !== 200) return null;
+  try {
+    const result = JSON.parse(answer.value.text).result;
+    return typeof result === "string" ? result : null;
+  } catch {
+    return null;
+  }
+}
+async function sha256Of(io, path) {
+  for (const argv of [["shasum", "-a", "256", path], ["sha256sum", path]]) {
+    const out = await ran(io, argv);
+    const hash2 = out?.exitCode === 0 ? /^([0-9a-f]{64})\b/.exec(out.stdout.trim())?.[1] : void 0;
+    if (hash2 !== void 0) return hash2;
+  }
+  return null;
+}
+async function provision(io, setup, asset, expected, target) {
+  const base = (setup.checksums.downloadBaseUrl ?? "https://openpolicyagent.org/downloads").replace(/\/+$/, "");
+  const temp = `${target}.${Math.random().toString(36).slice(2)}.tmp`;
+  const folder = target.slice(0, target.lastIndexOf("/"));
+  const got = await ran(io, ["/bin/sh", "-c", 'mkdir -p "$1" && curl -fsSL -o "$2" "$3"', "sh", folder, temp, `${base}/v${setup.checksums.version}/${asset}`], { timeoutMs: DOWNLOAD_MS });
+  if (got?.exitCode !== 0) {
+    await ran(io, ["rm", "-f", temp]);
+    return { cause: "download-failed" };
+  }
+  if (await sha256Of(io, temp) !== expected) {
+    await ran(io, ["rm", "-f", temp]);
+    return { cause: "sha-mismatch" };
+  }
+  const placed = await ran(io, ["/bin/sh", "-c", 'chmod 755 "$1" && mv -f "$1" "$2"', "sh", temp, target]);
+  if (placed?.exitCode !== 0) {
+    await ran(io, ["rm", "-f", temp]);
+    return { cause: "download-failed" };
+  }
+  return { path: target };
+}
+async function verifiedBinary(io, setup, platform) {
+  const asset = ASSETS[platform];
+  const expected = asset === void 0 ? void 0 : setup.checksums.assets[asset];
+  if (asset === void 0 || expected === void 0) return { cause: "binary-missing" };
+  const path = `${setup.home.replace(/\/+$/, "")}/.config/arbiter/bin/opa`;
+  const present = (await ran(io, ["test", "-f", path]))?.exitCode === 0;
+  if (present && await sha256Of(io, path) === expected) return { path };
+  return provision(io, setup, asset, expected, path);
+}
+async function signingFor(io, setup) {
+  const unreachable = () => ({ signing: setup.held ?? "unavailable" });
+  const reply = await within(io, io.fetch(`${setup.host}/api/arbiter/bundle-key`, { headers: { Authorization: `Bearer ${setup.token}` } }), START_WAIT_MS);
+  if (reply === "late" || reply === "failed") return unreachable();
+  if (reply.value.status === 404) return { signing: null, ...setup.held === null ? {} : { hold: null } };
+  if (reply.value.status !== 200) return unreachable();
+  try {
+    const body = JSON.parse(reply.value.text);
+    const scope = typeof body.scope === "string" && SCOPE_SHAPE.test(body.scope) ? body.scope : void 0;
+    const key = isPublicKey(body.public_key_pem) ? body.public_key_pem : void 0;
+    if (key === void 0 || scope === void 0) return unreachable();
+    return { signing: { key, scope }, ...setup.held?.key === key && setup.held.scope === scope ? {} : { hold: { key, scope } } };
+  } catch {
+    return unreachable();
+  }
+}
+var known = (key, value) => typeof value === "string" && value !== "" ? { [key]: value } : {};
+async function observedFacts(io, socketPath) {
+  const answer = await within(io, io.fetch("http://localhost/v1/data/system/authz/attest", { socketPath }), PROBE_MS2);
+  if (answer === "late" || answer === "failed" || answer.value.status !== 200) return null;
+  try {
+    const result = JSON.parse(answer.value.text).result;
+    if (result === void 0 || result === null || typeof result !== "object") return null;
+    return {
+      authz: result.authz === true,
+      ...known("authzDigest", result.authz_digest),
+      ...known("keyid", result.keyid),
+      ...known("scope", result.scope),
+      ...known("fingerprint", result.fingerprint),
+      ...known("instance", result.instance),
+      ...known("launch", result.launch)
+    };
+  } catch {
+    return null;
+  }
+}
+async function refusesPolicyList(io, socketPath) {
+  const answer = await within(io, io.fetch("http://localhost/v1/policies", { socketPath }), PROBE_MS2);
+  return answer !== "late" && answer !== "failed" && (answer.value.status === 401 || answer.value.status === 403);
+}
+var lockedLike = (observed, authz) => observed.authz && observed.authzDigest === authz.digest && observed.launch === OPA_LAUNCH_VERSION;
+function startedLike(observed, signing) {
+  if (signing === null) return observed.keyid === void 0;
+  return observed.keyid === OPA_KEY_NAME && observed.scope === signing.scope && observed.fingerprint === opaKeyFingerprint(signing.key);
+}
+var OWN_FOLDER = '[ -e "$1" ] || [ -L "$1" ] || mkdir -p -m 700 "$1"; [ ! -L "$1" ] && [ -d "$1" ] && [ -O "$1" ] || exit 1; case "$(ls -ldn "$1")" in d???------*) exit 0 ;; esac; exit 1';
+async function ownFolder(io, home) {
+  const out = await ran(io, ["/bin/sh", "-c", OWN_FOLDER, "sh", opaDir(home)]);
+  return out?.exitCode === 0;
+}
+async function waitFor(io, socketPath, budgetMs, until) {
+  let waited = 0;
+  let last = await probeOpa(io, socketPath);
+  while (!until(last) && waited < budgetMs) {
+    await settle(io, POLL_MS2);
+    waited += POLL_MS2;
+    last = await probeOpa(io, socketPath);
+  }
+  return last;
+}
+var outcomeOf = (probe, started, signedBy = null) => probe === "ready" ? { local: "on", started, signed: signedBy !== null, ...signedBy === null ? {} : { instance: signedBy } } : probe === "loading" || probe === "busy" ? { local: "starting", started } : failed("bind-failed");
+var nonce = () => Math.random().toString(36).slice(2);
+async function breakStale(io, lock) {
+  const made = await io.stat(lock).catch(() => null);
+  if (made === null || io.now() - made.mtimeMs <= LOCK_STALE_MS2) return false;
+  const moved = `${lock}.${nonce()}`;
+  if ((await ran(io, ["mv", lock, moved]))?.exitCode !== 0) return false;
+  const aged = await io.stat(moved).catch(() => null);
+  const stale = aged !== null && io.now() - aged.mtimeMs > LOCK_STALE_MS2;
+  if (!stale) await ran(io, ["/bin/sh", "-c", '[ -e "$2" ] || mv "$1" "$2"', "sh", moved, lock]);
+  await ran(io, ["rmdir", moved]);
+  return stale;
+}
+async function takeLock(io, lock, socketPath) {
+  let waited = 0;
+  let broke2 = false;
+  for (; ; ) {
+    if ((await ran(io, ["mkdir", lock]))?.exitCode === 0) return "held";
+    if (await probeOpa(io, socketPath) !== "down") return "alive";
+    if (!broke2 && await breakStale(io, lock)) {
+      broke2 = true;
+      continue;
+    }
+    if (waited >= START_WAIT_MS) return "timeout";
+    await settle(io, POLL_MS2);
+    waited += POLL_MS2;
+  }
+}
+var newInstance = () => {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+async function startOpa(io, setup, authz, binary2, socketPath, signing) {
+  const args = opaLaunchArgs({
+    host: setup.host,
+    socketPath,
+    persistDir: opaPersistDir(setup.home, setup.host),
+    bearerEnv: OPA_BEARER_ENV,
+    authz: { ...authz, instance: newInstance() },
+    ...signing === null ? {} : { signing: { keyEnv: OPA_PUBKEY_ENV, ...signing.scope === void 0 ? {} : { scope: signing.scope }, fingerprint: opaKeyFingerprint(signing.key) } }
+  });
+  const env = { [OPA_BEARER_ENV]: setup.token, ARBITER_OPA_LOG: opaLogPath(setup.home, setup.host) };
+  if (signing !== null) env[OPA_PUBKEY_ENV] = signing.key;
+  await ran(io, ["rm", "-f", socketPath]);
+  const launched = await ran(io, ["/bin/sh", "-c", 'set -m; nohup "$0" "$@" >>"$ARBITER_OPA_LOG" 2>&1 </dev/null &', binary2, ...args], { env });
+  if (launched?.exitCode !== 0) return failed("spawn-failed");
+  const alive = await waitFor(io, socketPath, START_WAIT_MS, (probe) => probe !== "down");
+  if (alive === "down") return failed(await opaProcessAlive(io, socketPath) ? "bind-failed" : "spawn-failed");
+  const loaded = alive === "ready" ? alive : await waitFor(io, socketPath, BUNDLE_WAIT_MS, (probe) => probe === "ready");
+  const observed = signing === null || loaded !== "ready" ? null : await observedFacts(io, socketPath);
+  return outcomeOf(loaded, true, observed?.instance ?? null);
+}
+var processPattern = (socketPath) => `unix://${regexEscape(socketPath)}( |$)`;
+async function opaProcessAlive(io, socketPath) {
+  return (await ran(io, ["pgrep", "-f", "--", processPattern(socketPath)]))?.exitCode === 0;
+}
+async function bundleStuck(io, socketPath) {
+  const made = await io.stat(socketPath).catch(() => null);
+  return made !== null && io.now() - made.mtimeMs > STUCK_MS;
+}
+async function attachable(io, socketPath, authz, route) {
+  const probe = await probeOpa(io, socketPath);
+  if (probe === "down") return null;
+  if (probe === "busy") return await opaProcessAlive(io, socketPath) ? { local: "starting", started: false } : null;
+  if (probe === "loading" && await bundleStuck(io, socketPath)) return null;
+  const observed = await observedFacts(io, socketPath);
+  if (observed === null || !lockedLike(observed, authz) || !await refusesPolicyList(io, socketPath)) return null;
+  const { signing } = await route();
+  let signedBy = null;
+  if (signing !== "unavailable") {
+    if (!startedLike(observed, signing)) return null;
+    signedBy = signing !== null ? observed.instance ?? null : null;
+  }
+  return outcomeOf(probe, false, signedBy);
+}
+async function connectOpa(io, setup) {
+  if (setup.host === "" || setup.token === "" || setup.home === "" || !TOKEN_SHAPE.test(setup.token)) return failed("not-configured");
+  const platform = await io.run(["uname", "-sm"]).then((out) => out.exitCode === 0 ? out.stdout.trim() : null, () => "off-surface");
+  if (platform === "off-surface") return { local: "off-surface" };
+  if (platform === null) return failed("spawn-failed");
+  const socketPath = opaSocketPath(setup.home, setup.host);
+  if (!socketPathFits(socketPath)) return failed("bind-failed");
+  const { authz } = setup;
+  if (authz === null) return failed("spawn-failed");
+  let asked = null;
+  const route = () => {
+    asked ??= signingFor(io, setup).then((answer) => {
+      if (answer.hold !== void 0) setup.hold(answer.hold);
+      return answer;
+    });
+    return asked;
+  };
+  if (!await ownFolder(io, setup.home)) return failed("folder-unsafe");
+  const found = await attachable(io, socketPath, authz, route);
+  if (found !== null) return found;
+  const binary2 = await verifiedBinary(io, setup, platform);
+  if ("cause" in binary2) return failed(binary2.cause);
+  const { signing } = await route();
+  if (signing === "unavailable") return failed("key-unavailable");
+  const lock = opaStartLockPath(setup.home, setup.host);
+  const took = await takeLock(io, lock, socketPath);
+  if (took === "timeout") return { local: "starting", started: false };
+  if (took === "alive") return outcomeOf(await probeOpa(io, socketPath), false);
+  try {
+    const now = await attachable(io, socketPath, authz, route);
+    if (now !== null) return now;
+    await ran(io, ["pkill", "-f", "--", processPattern(socketPath)]);
+    return await startOpa(io, setup, authz, binary2.path, socketPath, signing);
+  } finally {
+    await ran(io, ["rmdir", lock]);
+  }
+}
+
+// arbiter-core/src/bundle/machine-opa.ts
+function nodeOpaIo() {
+  return {
+    run: (argv, init) => new Promise((resolve, reject) => {
+      const [file2, ...args] = argv;
+      execFile(file2, args, { env: { ...process.env, ...init?.env ?? {} }, timeout: init?.timeoutMs ?? 3e4 }, (error62, stdout, stderr) => {
+        if (error62 && typeof error62.code !== "number") return reject(error62);
+        resolve({ exitCode: typeof error62?.code === "number" ? error62.code : 0, stdout, stderr });
+      });
+    }),
+    // The socket through node:http; the key route through undici, so the proxy dispatcher of the daemon applies.
+    fetch: async (url2, init) => {
+      if (init?.socketPath === void 0) {
+        const res = await (0, import_undici5.fetch)(url2, { headers: init?.headers ?? {} });
+        return { status: res.status, ok: res.ok, text: await res.text() };
+      }
+      const socketPath = init.socketPath;
+      return new Promise((resolve, reject) => {
+        const u = new URL(url2);
+        const req = request({ socketPath, path: u.pathname + u.search, headers: init.headers ?? {}, method: "GET" }, (res) => {
+          let text2 = "";
+          res.on("data", (c) => text2 += c);
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, ok: (res.statusCode ?? 0) < 300, text: text2 }));
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    },
+    stat: async (path) => existsSync4(path) ? { mtimeMs: statSync2(path).mtimeMs } : null,
+    sleep: (ms, signal) => new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(new Error("aborted"));
+      });
+    }),
+    now: () => Date.now()
+  };
+}
+function readSigning(file2, host) {
+  try {
+    return heldSigningOf(JSON.parse(readFileSync11(file2, "utf8")), host);
+  } catch {
+    return null;
+  }
+}
+function writeSigning(file2, host, held) {
+  try {
+    if (held === null) {
+      unlinkSync6(file2);
+      return;
+    }
+    const temp = `${file2}.${process.pid}.tmp`;
+    const fd = openSync5(temp, fsConstants5.O_CREAT | fsConstants5.O_TRUNC | fsConstants5.O_WRONLY | (fsConstants5.O_NOFOLLOW ?? 0), 384);
+    try {
+      writeSync5(fd, JSON.stringify({ host, ...held }));
+    } finally {
+      closeSync5(fd);
+    }
+    renameSync6(temp, file2);
+  } catch {
+  }
+}
+var MachineOpa = class {
+  opts;
+  io;
+  socketPath;
+  outcome = null;
+  connecting = null;
+  timer;
+  local;
+  constructor(opts) {
+    this.opts = opts;
+    this.io = opts.io ?? nodeOpaIo();
+    this.socketPath = opaSocketPath(opts.home, opts.host);
+  }
+  start() {
+    void this.connect();
+    this.timer = setInterval(() => {
+      if (!this.signedOn()) void this.connect();
+    }, this.opts.retryMs ?? 6e4);
+    this.timer.unref?.();
+  }
+  stop() {
+    clearInterval(this.timer);
+  }
+  connect() {
+    this.connecting ??= this.connectOnce().finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+  async signingKnown(held) {
+    if (held !== null) return true;
+    try {
+      const answer = await this.io.fetch(`${this.opts.host.replace(/\/+$/, "")}/api/arbiter/bundle-key`, { headers: { Authorization: `Bearer ${this.opts.token}` } });
+      return answer.status === 200;
+    } catch {
+      return false;
+    }
+  }
+  // connectOpa downloads a missing or changed binary, so without consent it runs only when the binary already has a pinned hash.
+  pinnedBinaryPresent() {
+    try {
+      const hash2 = createHash6("sha256").update(readFileSync11(join14(this.opts.home, ".config", "arbiter", "bin", "opa"))).digest("hex");
+      return Object.values(this.opts.checksums.assets).includes(hash2);
+    } catch {
+      return false;
+    }
+  }
+  async connectOnce() {
+    const held = readSigning(this.opts.signingFile, this.opts.host);
+    if (!await this.signingKnown(held)) {
+      this.outcome = { local: "off-failed", cause: "key-unavailable" };
+      return;
+    }
+    if (this.opts.download === false && !this.pinnedBinaryPresent()) {
+      this.outcome = { local: "off-failed", cause: "binary-missing" };
+      return;
+    }
+    let authz = null;
+    try {
+      authz = { path: this.opts.authzPath, digest: createHash6("sha256").update(readFileSync11(this.opts.authzPath)).digest("hex") };
+    } catch {
+    }
+    const outcome = await connectOpa(this.io, {
+      host: this.opts.host,
+      home: this.opts.home,
+      token: this.opts.token,
+      authz,
+      checksums: this.opts.checksums,
+      held,
+      hold: (held2) => writeSigning(this.opts.signingFile, this.opts.host, held2)
+    }).catch(() => ({ local: "off-failed", cause: "spawn-failed" }));
+    this.outcome = outcome;
+    this.opts.log?.(
+      `[arbiter] {"event":"machine_opa","local":"${outcome.local}","signed":${outcome.signed === true}${outcome.cause ? `,"cause":"${outcome.cause}"` : ""}}`
+    );
+  }
+  signedOn() {
+    return this.outcome?.local === "on" && this.outcome.signed === true && typeof this.outcome.instance === "string";
+  }
+  posture() {
+    const local = this.outcome?.local;
+    return { present: local === "on" || local === "starting", bundleSigned: this.signedOn() };
+  }
+  client() {
+    if (!this.signedOn()) return void 0;
+    const instance = this.outcome?.instance;
+    if (this.local?.instance !== instance) {
+      this.local = { instance, client: new LocalOpaClient({ socketPath: this.socketPath, pinned: () => this.pinned(instance) }) };
+    }
+    return this.local.client;
+  }
+  async pinned(instance) {
+    const expected = this.opts.expectedRevision();
+    if (expected === null) return false;
+    const [revision, seen] = await Promise.all([opaRevision(this.io, this.socketPath), this.instanceOnSocket()]);
+    if (seen !== instance) {
+      this.outcome = null;
+      void this.connect();
+      return false;
+    }
+    return revision === expected;
+  }
+  async instanceOnSocket() {
+    try {
+      const answer = await this.io.fetch("http://localhost/v1/data/system/authz/instance", { socketPath: this.socketPath });
+      const result = answer.status === 200 ? JSON.parse(answer.text).result : void 0;
+      return typeof result === "string" ? result : null;
+    } catch {
+      return null;
+    }
+  }
+};
+function pluginOpaAssets(opaFolder) {
+  try {
+    const checksums = JSON.parse(readFileSync11(join14(opaFolder, "opa-checksums.json"), "utf8"));
+    const authzPath = join14(opaFolder, "system-authz.rego");
+    if (!existsSync4(authzPath)) return null;
+    return { authzPath, checksums };
+  } catch {
+    return null;
+  }
+}
+var signingFileIn = (runDir) => join14(runDir, "opa-signing.json");
+
+// arbiter-core/src/bundle/screen-from-bundle.ts
+import { gunzipSync } from "node:zlib";
+import { readdirSync } from "node:fs";
+import { join as join15 } from "node:path";
+function untarEntry(tar, wantName) {
+  let pos = 0;
+  while (pos + 512 <= tar.length) {
+    const nameEnd = tar.subarray(pos, pos + 100).indexOf(0);
+    const name = tar.toString("utf8", pos, pos + (nameEnd === -1 ? 100 : nameEnd));
+    if (name === "") break;
+    const size = parseInt(
+      tar.toString("ascii", pos + 124, pos + 136).replace(/\0.*$/, "").trim(),
+      8
+    );
+    if (Number.isNaN(size)) break;
+    if (name === wantName) {
+      return tar.subarray(pos + 512, pos + 512 + size);
+    }
+    pos += 512 + Math.ceil(size / 512) * 512;
+  }
+  return null;
+}
+var RISK_TIERS = /* @__PURE__ */ new Set(["low", "medium", "high", "critical"]);
+function strArray(v) {
+  return Array.isArray(v) ? v.filter((s) => typeof s === "string") : [];
+}
+function screenFromBundleCache(opts = {}) {
+  const baseDir = opts.baseDir ?? defaultBundleBaseDir();
+  let tenant = opts.tenant;
+  if (!tenant) {
+    const dirs = readdirSync(baseDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+    if (dirs.length !== 1) {
+      throw new Error(
+        `screen-from-bundle: expected exactly one tenant cache dir under ${baseDir}, found ${dirs.length}`
+      );
+    }
+    tenant = dirs[0];
+  }
+  const cache = readBundleCache(tenant, baseDir);
+  if (!cache) {
+    throw new Error(`screen-from-bundle: no cached bundle for tenant at ${join15(baseDir, tenant)}`);
+  }
+  const tar = gunzipSync(cache.bundleBytes);
+  const dataBytes = untarEntry(tar, "data.json");
+  if (!dataBytes) {
+    throw new Error("screen-from-bundle: bundle has no data.json");
+  }
+  const data = JSON.parse(dataBytes.toString("utf8"));
+  const screen = data.langguard?.screen;
+  if (!screen || typeof screen !== "object") {
+    throw new Error("screen-from-bundle: bundle data has no langguard.screen (older server?)");
+  }
+  const posture = screen.posture && typeof screen.posture === "object" ? screen.posture : {};
+  const rawTier = posture.scope_default_tier;
+  const scopeDefaultTier = typeof rawTier === "string" && RISK_TIERS.has(rawTier) ? rawTier : "medium";
+  return {
+    bundle_revision: cache.revision,
+    banned: strArray(screen.banned),
+    requires_ask: strArray(screen.requires_ask),
+    posture: {
+      compliance_regimes: strArray(posture.compliance_regimes),
+      enforce_not_approved: posture.enforce_not_approved === true,
+      scope_default_tier: scopeDefaultTier
+    },
+    guardrails: strArray(screen.guardrails)
+  };
+}
+function cachedManifestRevision(tenant, baseDir = defaultBundleBaseDir()) {
+  try {
+    const cache = readBundleCache(tenant, baseDir);
+    if (!cache) return null;
+    const manifest = untarEntry(gunzipSync(cache.bundleBytes), ".manifest");
+    if (!manifest) return null;
+    const revision = JSON.parse(manifest.toString("utf8")).revision;
+    return typeof revision === "string" && revision !== "" ? revision : null;
+  } catch {
+    return null;
+  }
+}
+
+// arbiter-core/src/config/config-loader.ts
+import { readFileSync as readFileSync12 } from "node:fs";
+import { join as join16 } from "node:path";
+import { homedir as homedir7 } from "node:os";
 
 // node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
@@ -38735,11 +40771,6 @@ var {
   safeDump
 } = yaml;
 
-// arbiter-core/src/config/config-loader.ts
-import { readFileSync as readFileSync6 } from "node:fs";
-import { join as join7 } from "node:path";
-import { homedir as homedir3 } from "node:os";
-
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -39338,7 +41369,7 @@ __export(util_exports, {
   attachSchema: () => attachSchema,
   base64ToUint8Array: () => base64ToUint8Array,
   base64urlToUint8Array: () => base64urlToUint8Array,
-  cached: () => cached,
+  cached: () => cached2,
   captureStackTrace: () => captureStackTrace,
   cleanEnum: () => cleanEnum,
   cleanRegex: () => cleanRegex,
@@ -39443,7 +41474,7 @@ var Cached = class {
     return this._value;
   }
 };
-function cached(getter) {
+function cached2(getter) {
   return new Cached(getter);
 }
 function nullish(input2) {
@@ -39592,7 +41623,7 @@ var captureStackTrace = "captureStackTrace" in Error ? Error.captureStackTrace :
 function isObject(data) {
   return typeof data === "object" && data !== null && !Array.isArray(data);
 }
-var allowsEval = /* @__PURE__ */ cached(() => {
+var allowsEval = /* @__PURE__ */ cached2(() => {
   if (globalConfig.jitless) {
     return false;
   }
@@ -42284,7 +44315,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     get.raw = sh;
     Object.defineProperty(def, "shape", { get });
   }
-  const _normalized = cached(() => normalizeDef(def));
+  const _normalized = cached2(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
     const shape = zod.def.shape;
     const propValues = {};
@@ -42351,7 +44382,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
 var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) => {
   $ZodObject.init(inst, def);
   const superParse = inst._zod.parse;
-  const _normalized = cached(() => normalizeDef(def));
+  const _normalized = cached2(() => normalizeDef(def));
   const memo2 = globalConfig.memoizer;
   const generateFastpass = (shape) => {
     const normalized = _normalized.value;
@@ -42660,7 +44691,7 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
       throw new Error(`Invalid discriminated union option at index "${i}"`);
     }
   });
-  const disc = cached(() => discriminatorMap(def));
+  const disc = cached2(() => discriminatorMap(def));
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!isObject(input2)) {
@@ -43937,9 +45968,9 @@ function isRecursive(inst, stack, resolve) {
     }
   }
   stack.delete(inst);
-  return settle(inst, result);
+  return settle2(inst, result);
 }
-function settle(inst, answer) {
+function settle2(inst, answer) {
   if (answer !== ASSUMED)
     recursive.set(inst, answer === PROVEN);
   return answer;
@@ -58457,18 +60488,6 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// arbiter-core/src/contract/defaults.ts
-var DEFAULT_CATASTROPHIC_DENY_LIST = [
-  "rm -rf /",
-  "rm -rf ~",
-  "mkfs.",
-  "dd if=",
-  ":(){:|:&};:",
-  "git push --force",
-  "git push -f"
-];
-var PII_SCAN_MAX_CHARS_FALLBACK = 1e4;
-
 // arbiter-core/src/config/schema.ts
 var ArbiterConfigSchema = external_exports.object({
   /**
@@ -58513,8 +60532,6 @@ var ArbiterConfigSchema = external_exports.object({
   enforcementMode: external_exports.enum(["cooperative", "strict"]).default("cooperative"),
   /** The daemon may download OPA when the machine has no valid copy. Not set: the launcher decides (Antigravity: no). A project file cannot set it. */
   opaDownload: external_exports.boolean().optional(),
-  /** The LangGuard server may change enforcementMode on this machine. Not set: the launcher decides (Antigravity: no). A project file cannot set it. */
-  remoteModeChange: external_exports.boolean().optional(),
   /**
    * Per-client (per-session) daemon-token rollout flag (per-client-tokens plan §7).
    * RESERVED FOR PHASE B — inert in Phase A: no code reads this field yet.
@@ -58638,14 +60655,14 @@ function mergeConfigs(global2, project) {
 
 // arbiter-core/src/config/config-loader.ts
 function globalConfigPath(env = process.env) {
-  return env["ARBITER_GLOBAL_CONFIG"] ?? join7(env["HOME"] ?? homedir3(), ".config", "arbiter", "config.yaml");
+  return env["ARBITER_GLOBAL_CONFIG"] ?? join16(env["HOME"] ?? homedir7(), ".config", "arbiter", "config.yaml");
 }
 function projectConfigPath(cwd = process.cwd(), env = process.env) {
-  return env["ARBITER_PROJECT_CONFIG"] ?? join7(cwd, ".arbiter.yaml");
+  return env["ARBITER_PROJECT_CONFIG"] ?? join16(cwd, ".arbiter.yaml");
 }
 function loadYamlFile(filePath) {
   try {
-    const text2 = readFileSync6(filePath, "utf8");
+    const text2 = readFileSync12(filePath, "utf8");
     return load(text2) ?? {};
   } catch (err) {
     const code = err.code;
@@ -58681,2066 +60698,6 @@ function loadConfig(opts = {}) {
   const globalConfig2 = globalRaw !== null ? ArbiterConfigSchema.parse(parsePartial(globalRaw)) : DEFAULT_CONFIG;
   const projectPartial = projectRaw !== null ? parsePartial(projectRaw) : {};
   return applyEnvOverrides(mergeConfigs(globalConfig2, projectPartial), env);
-}
-
-// arbiter-core/src/daemon/command-executor.ts
-var ENFORCEMENT_MODES = /* @__PURE__ */ new Set(["cooperative", "strict"]);
-function defaultCommandAuditPath() {
-  return join8(homedir4(), ".config", "arbiter", "command-audit.log");
-}
-function defaultReadConfigRaw(path) {
-  try {
-    return readFileSync7(path, "utf8");
-  } catch (err) {
-    if (err.code === "ENOENT") return null;
-    throw err;
-  }
-}
-function defaultWriteConfigRaw(path, content) {
-  writeOwnerOnly(path, content);
-}
-function defaultAppendAudit(path, line) {
-  appendOwnerOnly(path, line + "\n");
-}
-var ArbiterCommandExecutor = class {
-  opts;
-  configPath;
-  auditPath;
-  now;
-  log;
-  readConfigRaw;
-  writeConfigRaw;
-  appendAudit;
-  /** id → outcome, for idempotency (a re-delivered id re-acks, never re-executes). */
-  processed = /* @__PURE__ */ new Map();
-  constructor(opts) {
-    this.opts = opts;
-    this.configPath = opts.configPath ?? globalConfigPath();
-    this.auditPath = opts.auditPath ?? defaultCommandAuditPath();
-    this.now = opts.now ?? (() => Date.now());
-    this.log = opts.log ?? (() => {
-    });
-    this.readConfigRaw = opts.readConfigRaw ?? defaultReadConfigRaw;
-    this.writeConfigRaw = opts.writeConfigRaw ?? defaultWriteConfigRaw;
-    this.appendAudit = opts.appendAudit ?? defaultAppendAudit;
-  }
-  /** Execute + ack a batch of pending commands, sequentially. Never throws. */
-  async handleAll(commands) {
-    if (!commands || commands.length === 0) return;
-    for (const cmd of commands) {
-      try {
-        await this.handle(cmd);
-      } catch (err) {
-        this.log(`[arbiter] command ${cmd?.id} failed (ignored): ${String(err)}`);
-      }
-    }
-  }
-  /**
-   * Execute ONE command (idempotent by id) and ack the outcome. Returns the outcome
-   * for tests. A repeat id re-acks the cached outcome without re-running the effect.
-   */
-  async handle(cmd) {
-    if (!cmd || typeof cmd.id !== "string" || !cmd.id) {
-      return { outcome: "ignored", detail: "malformed command (no id)" };
-    }
-    const prior = this.processed.get(cmd.id);
-    if (prior) {
-      await this.ack(cmd.id, prior);
-      return prior;
-    }
-    const result = await this.execute(cmd);
-    this.processed.set(cmd.id, result);
-    this.writeAudit(cmd, result);
-    await this.ack(cmd.id, result);
-    return result;
-  }
-  /** The explicit command switch. NEVER dynamic dispatch. default → 'ignored'. */
-  async execute(cmd) {
-    switch (cmd.type) {
-      case "set_enforcement_mode":
-        if (this.opts.allowModeChange === false) return { outcome: "ignored", detail: "remoteModeChange is off on this machine" };
-        return this.applyEnforcementMode(cmd);
-      case "refresh_bundle":
-        return this.applyRefreshBundle();
-      case "revoke_self":
-        return this.applyRevokeSelf();
-      default:
-        return { outcome: "ignored", detail: `unknown command type: ${String(cmd.type)}` };
-    }
-  }
-  applyEnforcementMode(cmd) {
-    const mode = cmd.payload?.mode;
-    if (!mode || !ENFORCEMENT_MODES.has(mode)) {
-      return { outcome: "failed", detail: `invalid enforcement mode: ${String(mode)}` };
-    }
-    try {
-      const raw = this.readConfigRaw(this.configPath);
-      const parsed = raw ? load(raw) : {};
-      const next = { ...parsed && typeof parsed === "object" ? parsed : {} };
-      next["enforcementMode"] = mode;
-      this.writeConfigRaw(this.configPath, dump(next));
-    } catch (err) {
-      return { outcome: "failed", detail: `config rewrite failed: ${String(err)}` };
-    }
-    try {
-      this.opts.onEnforcementModeChange?.(mode);
-    } catch (err) {
-      this.log(`[arbiter] enforcement hot-reload failed (config still updated): ${String(err)}`);
-    }
-    return { outcome: "applied", detail: `enforcementMode=${mode}` };
-  }
-  async applyRefreshBundle() {
-    try {
-      await this.opts.onRefreshBundle?.();
-    } catch (err) {
-      return { outcome: "failed", detail: `bundle refresh failed: ${String(err)}` };
-    }
-    return { outcome: "applied", detail: "bundle re-pull triggered" };
-  }
-  async applyRevokeSelf() {
-    const onRevoke = this.opts.onRevokeSelf;
-    if (onRevoke) {
-      setTimeout(() => {
-        void Promise.resolve().then(() => onRevoke()).catch((err) => this.log(`[arbiter] revoke_self stop failed: ${String(err)}`));
-      }, 0).unref?.();
-    }
-    return { outcome: "applied", detail: "daemon stopping (cooperative revoke)" };
-  }
-  writeAudit(cmd, result) {
-    try {
-      const line = JSON.stringify({
-        ts: new Date(this.now()).toISOString(),
-        install_id: this.opts.installId,
-        command_id: cmd.id,
-        type: cmd.type,
-        payload: cmd.payload ?? null,
-        outcome: result.outcome,
-        detail: result.detail ?? null
-      });
-      this.appendAudit(this.auditPath, line);
-    } catch (err) {
-      this.log(`[arbiter] command audit write failed (ignored): ${String(err)}`);
-    }
-  }
-  async ack(commandId, result) {
-    try {
-      const token = await this.opts.tokenProvider();
-      if (token === null) return;
-      const url2 = `${this.opts.serverUrl.replace(/\/$/, "")}/api/arbiter/commands/${encodeURIComponent(commandId)}/ack`;
-      const body = JSON.stringify({
-        install_id: this.opts.installId,
-        outcome: result.outcome,
-        ...result.detail ? { detail: result.detail } : {}
-      });
-      const fetchOpts = {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body,
-        signal: AbortSignal.timeout(5e3),
-        ...this.opts.dispatcher ? { dispatcher: this.opts.dispatcher } : {}
-      };
-      const resp = await (0, import_undici.fetch)(url2, fetchOpts);
-      if (!resp.ok) this.log(`[arbiter] command ack HTTP ${resp.status} for ${commandId}`);
-    } catch (err) {
-      this.log(`[arbiter] command ack error (ignored): ${String(err)}`);
-    }
-  }
-};
-
-// arbiter-core/src/daemon/heartbeat.ts
-var import_undici2 = __toESM(require_undici(), 1);
-
-// arbiter-core/src/util/secure-url.ts
-var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "[::1]", "localhost"]);
-function assertSecureUrl(url2) {
-  let parsed;
-  try {
-    parsed = new URL(url2);
-  } catch {
-    throw new Error(`assertSecureUrl: invalid URL: ${url2}`);
-  }
-  if (parsed.protocol === "https:") {
-    return;
-  }
-  if (parsed.protocol === "http:") {
-    if (LOOPBACK_HOSTS.has(parsed.hostname)) {
-      return;
-    }
-    throw new Error(
-      `assertSecureUrl: http:// is only allowed for loopback (127.0.0.1, ::1, localhost). Got non-loopback host "${parsed.hostname}" \u2014 use https:// instead.`
-    );
-  }
-  throw new Error(
-    `assertSecureUrl: unsupported protocol "${parsed.protocol}" in URL: ${url2}`
-  );
-}
-
-// arbiter-core/src/meter/usage-counter.ts
-var HOUR_MS = 60 * 6e4;
-var USAGE_SEND_INTERVAL_MS = HOUR_MS;
-var USAGE_MAX_ROWS = 48;
-var MAX_AGE_MS = 7 * 24 * HOUR_MS;
-var MAX_CELLS = 8 * 24 * 2;
-var STATE_KEY = /* @__PURE__ */ Symbol.for("langguard.arbiter.usageCounter");
-function state() {
-  const g = globalThis;
-  let s = g[STATE_KEY];
-  if (!s) {
-    s = { cells: /* @__PURE__ */ new Map(), lastSendAt: void 0 };
-    g[STATE_KEY] = s;
-  }
-  return s;
-}
-function cellKey(hourMs, door) {
-  return `${hourMs}|${door}`;
-}
-function countLocalDecision(door, now = Date.now()) {
-  try {
-    const { cells } = state();
-    const key = cellKey(Math.floor(now / HOUR_MS) * HOUR_MS, door);
-    const prev = cells.get(key);
-    if (prev === void 0 && cells.size >= MAX_CELLS) {
-      const oldest = cells.keys().next().value;
-      if (oldest !== void 0) cells.delete(oldest);
-    }
-    cells.set(key, (prev ?? 0) + 1);
-  } catch {
-  }
-}
-function takeUsageForSend(now = Date.now(), force = false) {
-  try {
-    const s = state();
-    if (s.lastSendAt === void 0) s.lastSendAt = now;
-    if (!force && now - s.lastSendAt < USAGE_SEND_INTERVAL_MS) return [];
-    if (s.cells.size === 0) return [];
-    const rows = [];
-    for (const [key, count] of s.cells) {
-      const sep = key.indexOf("|");
-      const hourMs = Number(key.slice(0, sep));
-      const door = key.slice(sep + 1);
-      if (now - hourMs > MAX_AGE_MS || !(count > 0)) {
-        s.cells.delete(key);
-        continue;
-      }
-      rows.push({ hour: new Date(hourMs).toISOString(), door, count, hourMs, key });
-    }
-    rows.sort((a, b) => a.hourMs - b.hourMs);
-    const batch = rows.slice(0, USAGE_MAX_ROWS);
-    for (const r of batch) s.cells.delete(r.key);
-    if (s.cells.size === 0) s.lastSendAt = now;
-    return batch.map(({ hour, door, count }) => ({ hour, door, count }));
-  } catch {
-    return [];
-  }
-}
-function restoreUsage(rows) {
-  try {
-    if (rows.length === 0) return;
-    const s = state();
-    for (const r of rows) {
-      const hourMs = Date.parse(r.hour);
-      if (!Number.isFinite(hourMs) || !(r.count > 0)) continue;
-      const key = cellKey(hourMs, r.door);
-      s.cells.set(key, (s.cells.get(key) ?? 0) + r.count);
-    }
-    s.lastSendAt = Number.NEGATIVE_INFINITY;
-  } catch {
-  }
-}
-
-// arbiter-core/src/daemon/heartbeat.ts
-function buildBody(opts, usage, posture) {
-  const base = {
-    session_id: opts.sessionId,
-    version: opts.version
-  };
-  if (!opts.installId) return base;
-  const full = {
-    install_id: opts.installId,
-    daemon_version: opts.version ?? "0.0.0",
-    enforcement_mode: opts.enforcementMode ?? "cooperative",
-    active_harnesses: safeCall(opts.activeHarnesses) ?? [],
-    ...opts.hostname ? { hostname: opts.hostname } : {},
-    ...opts.platform ? { platform: opts.platform } : {},
-    ...opts.arch ? { arch: opts.arch } : {},
-    ...opts.ownerHarness ? { owner_harness: opts.ownerHarness } : {},
-    ...opts.pid !== void 0 ? { pid: opts.pid } : {},
-    ...(() => {
-      const rev = safeCall(opts.bundleRevision);
-      return rev ? { bundle_revision: rev } : {};
-    })(),
-    ...usage.length > 0 ? { usage } : {},
-    ...(() => {
-      if (!opts.quarantine) return {};
-      try {
-        return { quarantine: opts.quarantine() };
-      } catch {
-        return {};
-      }
-    })()
-  };
-  return { ...base, ...full, ...posture ? { ipc: posture.ipc, opa: posture.opa } : {} };
-}
-function safeCall(fn) {
-  if (!fn) return void 0;
-  try {
-    return fn();
-  } catch {
-    return void 0;
-  }
-}
-async function send(opts, usageMode) {
-  let usage = [];
-  let posture;
-  let delivered = false;
-  try {
-    const token = await opts.tokenProvider();
-    if (token === null) return false;
-    if (opts.installId) {
-      usage = takeUsageForSend(opts.now?.() ?? Date.now(), usageMode === "final");
-    }
-    if (usageMode === "final" && usage.length === 0) return false;
-    if (opts.installId) posture = safeCall(opts.posture?.take);
-    const url2 = `${opts.serverUrl.replace(/\/$/, "")}/api/arbiter/heartbeat`;
-    const fetchOpts = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify(buildBody(opts, usage, posture)),
-      signal: AbortSignal.timeout(5e3),
-      ...opts.dispatcher ? { dispatcher: opts.dispatcher } : {}
-    };
-    const resp = await (0, import_undici2.fetch)(url2, fetchOpts);
-    if (!resp.ok) {
-      opts.log?.(`[arbiter] heartbeat HTTP ${resp.status}`);
-      return false;
-    }
-    delivered = true;
-    if (posture) safeCall(opts.posture?.commit);
-    if (opts.onCommands) {
-      try {
-        const parsed = await resp.json();
-        const commands = parsed?.commands;
-        if (Array.isArray(commands) && commands.length > 0) {
-          await opts.onCommands(commands);
-        }
-      } catch (err) {
-        opts.log?.(`[arbiter] heartbeat response parse/commands error (ignored): ${String(err)}`);
-      }
-    }
-    return true;
-  } catch (err) {
-    opts.log?.(`[arbiter] heartbeat error (ignored): ${String(err)}`);
-    return false;
-  } finally {
-    if (!delivered && usage.length > 0) restoreUsage(usage);
-    if (!delivered && posture) safeCall(opts.posture?.restore);
-  }
-}
-function startHeartbeat(opts) {
-  assertSecureUrl(opts.serverUrl);
-  const baseMs = opts.intervalMs ?? 6e4;
-  let timer;
-  let stopped = false;
-  let inflight = Promise.resolve();
-  const jitter = () => {
-    const delta = baseMs * 0.1;
-    return baseMs - delta + Math.random() * 2 * delta;
-  };
-  const schedule = () => {
-    if (stopped) return;
-    timer = setTimeout(() => {
-      inflight = send(opts, "due").finally(() => schedule());
-    }, jitter());
-    if (typeof timer.unref === "function") timer.unref();
-  };
-  schedule();
-  let final;
-  return () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-    final ??= inflight.catch(() => void 0).then(() => send(opts, "final")).then(() => void 0, () => void 0);
-    return final;
-  };
-}
-
-// arbiter-core/src/daemon/ipc-posture.ts
-import { appendFileSync as appendFileSync2, existsSync as existsSync2, readFileSync as readFileSync8, renameSync as renameSync4, unlinkSync as unlinkSync5 } from "node:fs";
-import { join as join9 } from "node:path";
-function readOrEmpty(path) {
-  try {
-    return readFileSync8(path, "utf8");
-  } catch {
-    return "";
-  }
-}
-var lineCount = (text2) => text2.split("\n").filter((line) => line.trim() !== "").length;
-var IpcPostureCounter = class {
-  pendingFailures = 0;
-  sentFailures = 0;
-  log;
-  sent;
-  constructor(runDir) {
-    this.log = runDir === void 0 ? void 0 : join9(runDir, "posture.jsonl");
-    this.sent = runDir === void 0 ? void 0 : join9(runDir, "posture.sent.jsonl");
-  }
-  noteAuthFailure() {
-    this.pendingFailures++;
-  }
-  take() {
-    this.sentFailures += this.pendingFailures;
-    this.pendingFailures = 0;
-    return { authFailures: this.sentFailures, unverifiedEvents: this.takeEvents() };
-  }
-  commit() {
-    this.sentFailures = 0;
-    if (this.sent === void 0) return;
-    try {
-      unlinkSync5(this.sent);
-    } catch {
-    }
-  }
-  restore() {
-    this.pendingFailures += this.sentFailures;
-    this.sentFailures = 0;
-  }
-  takeEvents() {
-    if (this.log === void 0 || this.sent === void 0) return 0;
-    const taking = `${this.log}.taking`;
-    try {
-      if (!existsSync2(taking)) renameSync4(this.log, taking);
-      appendFileSync2(this.sent, readOrEmpty(taking), { mode: 384 });
-      unlinkSync5(taking);
-    } catch {
-    }
-    return lineCount(readOrEmpty(this.sent));
-  }
-};
-
-// arbiter-core/src/daemon/run-dir-trust.ts
-import { rmSync as rmSync4 } from "node:fs";
-import { join as join10 } from "node:path";
-function secureRunDirAtStart(runDir, deps) {
-  const acl = secureWindowsRunDir(runDir, deps.exec, runDirTrustDir(deps.env));
-  if (!acl.ok) {
-    if (acl.reason === "acl-foreign") writeRunDirTrust(runDir, "failed", deps);
-    return acl;
-  }
-  if (readRunDirTrust(runDir, deps.env)?.state !== "failed") {
-    writeRunDirTrust(runDir, "ok", deps);
-    return acl;
-  }
-  return {
-    ok: true,
-    keyRotation: {
-      stillFailed: () => readRunDirTrust(runDir, deps.env)?.state === "failed",
-      removeKeyAndEndpoint: () => {
-        rmSync4(join10(runDir, "ipc-key"), { force: true });
-        rmSync4(join10(runDir, ENDPOINT_FILE), { force: true });
-      },
-      recordTrusted: () => writeRunDirTrust(runDir, "ok", deps)
-    }
-  };
-}
-
-// arbiter-core/src/lifecycle/install-id.ts
-import { createHash as createHash4, randomUUID } from "node:crypto";
-import { execFileSync as execFileSync4 } from "node:child_process";
-import { readFileSync as readFileSync9, mkdirSync as mkdirSync4 } from "node:fs";
-import { homedir as homedir5, hostname as osHostname } from "node:os";
-import { dirname as dirname5, join as join11 } from "node:path";
-function defaultInstallIdPath() {
-  return join11(homedir5(), ".config", "arbiter", "install-id");
-}
-function readLinuxMachineId() {
-  for (const p of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
-    try {
-      const v = readFileSync9(p, "utf8").trim();
-      if (v) return v;
-    } catch {
-    }
-  }
-  return null;
-}
-function readDarwinMachineId() {
-  try {
-    const out = execFileSync4("ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"], {
-      encoding: "utf8",
-      timeout: 3e3
-    });
-    const m = out.match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/);
-    return m?.[1]?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-function readWindowsMachineId() {
-  try {
-    const out = execFileSync4(
-      "reg",
-      ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"],
-      { encoding: "utf8", timeout: 3e3 }
-    );
-    const m = out.match(/MachineGuid\s+REG_SZ\s+([0-9A-Fa-f-]+)/);
-    return m?.[1]?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-function defaultReadMachineId(platform) {
-  switch (platform) {
-    case "linux":
-      return readLinuxMachineId();
-    case "darwin":
-      return readDarwinMachineId();
-    case "win32":
-      return readWindowsMachineId();
-    default:
-      return null;
-  }
-}
-function derive(seed, host) {
-  return createHash4("sha256").update(`${seed}|${host}`).digest("hex").slice(0, 32);
-}
-function tryRead(path) {
-  try {
-    const v = readFileSync9(path, "utf8").trim();
-    return v || null;
-  } catch {
-    return null;
-  }
-}
-function getOrCreateInstallId(opts = {}) {
-  const path = opts.path ?? defaultInstallIdPath();
-  const existing = tryRead(path);
-  if (existing) return existing;
-  const platform = opts.platform ?? process.platform;
-  const host = (opts.hostname ?? osHostname)();
-  const readMachineId = opts.readMachineId ?? defaultReadMachineId;
-  const randomSeed = opts.randomSeed ?? randomUUID;
-  const machineId = safeMachineId(readMachineId, platform, opts.log);
-  const seed = machineId ?? randomSeed();
-  const id = derive(seed, host);
-  return persistExclusive(path, id, opts.log);
-}
-function safeMachineId(readMachineId, platform, log) {
-  try {
-    return readMachineId(platform);
-  } catch (err) {
-    log?.(`[arbiter] machine-id read failed (using random fallback): ${String(err)}`);
-    return null;
-  }
-}
-function persistExclusive(path, id, log) {
-  try {
-    mkdirSync4(dirname5(path), { recursive: true });
-  } catch {
-  }
-  try {
-    createOwnerOnlyExclusive(path, id);
-    return id;
-  } catch (err) {
-    const code = err.code;
-    if (code === "EEXIST") {
-      const winner = tryRead(path);
-      if (winner) return winner;
-    }
-    log?.(`[arbiter] install-id persist failed (using in-memory id): ${String(err)}`);
-    return id;
-  }
-}
-
-// arbiter-core/src/lifecycle/version.ts
-import { readFileSync as readFileSync10 } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname as dirname6, join as join12 } from "node:path";
-var cached2;
-function getDaemonVersion(env = process.env) {
-  const fromEnv = env["ARBITER_VERSION"];
-  if (fromEnv) return fromEnv;
-  if (cached2 !== void 0) return cached2;
-  try {
-    const here = dirname6(fileURLToPath(import.meta.url));
-    const pkgPath = join12(here, "..", "..", "package.json");
-    const pkg = JSON.parse(readFileSync10(pkgPath, "utf8"));
-    cached2 = typeof pkg.version === "string" && pkg.version ? pkg.version : "0.0.0";
-  } catch {
-    cached2 = "0.0.0";
-  }
-  return cached2;
-}
-
-// arbiter-core/src/quarantine/marker.ts
-import { readFileSync as readFileSync11, rmSync as rmSync5 } from "node:fs";
-import { join as join13 } from "node:path";
-import { homedir as homedir6 } from "node:os";
-var AGENT_QUARANTINE_DEVICE_MESSAGE = "LangGuard: this agent is quarantined. Contact your administrator.";
-var QUARANTINE_RESPONSE_HEADER = "x-langguard-quarantine";
-var AI_APP_ID_REQUEST_HEADER = "x-langguard-ai-app-id";
-var QUARANTINE_HEADER_NONE = "none";
-var QUARANTINE_APPLIED_RULE = "agent_quarantine";
-var MAX_ID_LENGTH = 128;
-function quarantineMarkerPath(env = process.env) {
-  const fromEnv = (env["ARBITER_QUARANTINE_FILE"] ?? "").trim();
-  if (fromEnv) return fromEnv;
-  return join13(homedir6(), ".config", "arbiter", "quarantine.json");
-}
-function validId(v) {
-  return typeof v === "string" && v.trim().length > 0 && v.length <= MAX_ID_LENGTH;
-}
-function validExpiry(v) {
-  return v === null || typeof v === "string" && v.length > 0 && !Number.isNaN(Date.parse(v));
-}
-function parseQuarantineHeader(value) {
-  if (value == null) return void 0;
-  const v = value.trim();
-  if (v === QUARANTINE_HEADER_NONE) return null;
-  const sep = v.indexOf(";");
-  if (sep <= 0) return void 0;
-  const id = v.slice(0, sep).trim();
-  const exp = v.slice(sep + 1).trim();
-  if (!validId(id)) return void 0;
-  if (exp && Number.isNaN(Date.parse(exp))) return void 0;
-  return { id, expiresAt: exp || null };
-}
-function parseQuarantineField(value) {
-  if (value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
-  const v = value;
-  if (!validId(v["id"])) return void 0;
-  const exp = v["expiresAt"] === void 0 ? null : v["expiresAt"];
-  if (!validExpiry(exp)) return void 0;
-  return { id: v["id"].trim(), expiresAt: exp };
-}
-function isExpired(state2, nowMs) {
-  if (!state2.expiresAt) return false;
-  const t = Date.parse(state2.expiresAt);
-  return Number.isFinite(t) && t <= nowMs;
-}
-function readQuarantineMarker(io = {}) {
-  const path = io.path ?? quarantineMarkerPath();
-  const nowMs = (io.now ?? Date.now)();
-  let raw;
-  try {
-    raw = readFileSync11(path, "utf8");
-  } catch {
-    return null;
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = void 0;
-  }
-  const state2 = parseQuarantineField(parsed);
-  if (!state2) {
-    io.log?.(`[quarantine] marker at ${path} is malformed \u2014 treated as present (fail-closed)`);
-    return { id: "unknown", expiresAt: null, learnedAt: new Date(nowMs).toISOString() };
-  }
-  if (isExpired(state2, nowMs)) {
-    deleteQuarantineMarker({ ...io, path });
-    return null;
-  }
-  const learnedAt = parsed && typeof parsed["learnedAt"] === "string" ? parsed["learnedAt"] : new Date(nowMs).toISOString();
-  return { ...state2, learnedAt };
-}
-function writeQuarantineMarker(state2, io = {}) {
-  const path = io.path ?? quarantineMarkerPath();
-  const nowMs = (io.now ?? Date.now)();
-  const marker = {
-    id: state2.id,
-    expiresAt: state2.expiresAt,
-    learnedAt: new Date(nowMs).toISOString()
-  };
-  try {
-    writeOwnerOnly(path, `${JSON.stringify(marker)}
-`);
-  } catch (err) {
-    io.log?.(`[quarantine] marker write problem at ${path}: ${String(err)}`);
-  }
-}
-function deleteQuarantineMarker(io = {}) {
-  const path = io.path ?? quarantineMarkerPath();
-  try {
-    rmSync5(path, { force: true });
-  } catch (err) {
-    io.log?.(`[quarantine] marker delete problem at ${path}: ${String(err)}`);
-  }
-}
-function applyQuarantineAnswer(answer, io = {}) {
-  if (answer === void 0) return;
-  if (answer === null) {
-    deleteQuarantineMarker(io);
-    return;
-  }
-  const nowMs = (io.now ?? Date.now)();
-  if (isExpired(answer, nowMs)) {
-    deleteQuarantineMarker(io);
-    return;
-  }
-  const current = readQuarantineMarker(io);
-  if (current && current.id === answer.id && current.expiresAt === answer.expiresAt) return;
-  writeQuarantineMarker(answer, io);
-}
-var DeviceQuarantine = class {
-  io;
-  constructor(io = {}) {
-    this.io = { ...io, path: io.path ?? quarantineMarkerPath() };
-  }
-  get path() {
-    return this.io.path;
-  }
-  /** The active marker, or null. Deletes an expired marker. */
-  read() {
-    return readQuarantineMarker(this.io);
-  }
-  /** Apply one server answer (see applyQuarantineAnswer). Never throws. */
-  apply(answer) {
-    try {
-      applyQuarantineAnswer(answer, this.io);
-    } catch (err) {
-      this.io.log?.(`[quarantine] apply error (ignored): ${String(err)}`);
-    }
-  }
-  /** The loopback reply field: `{ id, expiresAt }` or null. */
-  replyField() {
-    const m = this.read();
-    return m ? { id: m.id, expiresAt: m.expiresAt } : null;
-  }
-  /** The heartbeat field: `{ id }` or null. */
-  heartbeatField() {
-    const m = this.read();
-    return m ? { id: m.id } : null;
-  }
-};
-var activeDevice = null;
-function enableDeviceQuarantine(io = {}) {
-  activeDevice = new DeviceQuarantine(io);
-  return activeDevice;
-}
-function activeDeviceQuarantine() {
-  return activeDevice;
-}
-
-// arbiter-core/src/quarantine/device-context.ts
-var HARNESS_REQUEST_HEADER = "x-langguard-harness";
-var USER_ID_REQUEST_HEADER = "x-langguard-user-id";
-var DEVICE_HARNESSES = /* @__PURE__ */ new Set([
-  "claude",
-  "codex",
-  "cursor",
-  "antigravity",
-  "shell"
-]);
-var MAX_USER_ID_LENGTH = 256;
-function headerSafe(v) {
-  return /^[\x20-\x7e]+$/.test(v);
-}
-var DeviceContext = class {
-  harnesses = /* @__PURE__ */ new Set();
-  userId;
-  /** Record a harness that this daemon serves. Unknown literals are ignored. */
-  noteHarness(harness) {
-    if (typeof harness !== "string") return;
-    const h = harness.trim().toLowerCase();
-    if (DEVICE_HARNESSES.has(h)) this.harnesses.add(h);
-  }
-  /** Record the user_id that this daemon reported on a hooks call. */
-  noteUserId(userId) {
-    if (typeof userId !== "string") return;
-    const u = userId.trim();
-    if (!u || u.length > MAX_USER_ID_LENGTH || !headerSafe(u)) return;
-    this.userId = u;
-  }
-  /** The harness literals in a stable order. */
-  harnessList() {
-    return [...DEVICE_HARNESSES].filter((h) => this.harnesses.has(h));
-  }
-  /** The last reported user_id, or undefined. */
-  lastUserId() {
-    return this.userId;
-  }
-  /** The request headers of a bundle poll. A value that is not known is left out. */
-  requestHeaders() {
-    const out = {};
-    const list = this.harnessList();
-    if (list.length > 0) out[HARNESS_REQUEST_HEADER] = list.join(",");
-    if (this.userId) out[USER_ID_REQUEST_HEADER] = this.userId;
-    return out;
-  }
-};
-var activeContext = null;
-function enableDeviceContext() {
-  activeContext = new DeviceContext();
-  return activeContext;
-}
-function activeDeviceContext() {
-  return activeContext;
-}
-
-// arbiter-core/src/daemon/session-state.ts
-function verdictCacheKey(tool, argsHash, bundleRevision) {
-  return `${bundleRevision}\0${tool}\0${argsHash ?? ""}`;
-}
-var SessionStore = class {
-  // Map insertion order == recency order: a touched session is deleted+reinserted to the tail,
-  // so the head is always the least-recently-used.
-  sessions = /* @__PURE__ */ new Map();
-  maxSessions;
-  ttlMs;
-  maxActions;
-  stopBlockCap;
-  allowTtlMs;
-  maxUserHosts;
-  maxCachedVerdicts;
-  now;
-  constructor(opts = {}, now = () => Date.now()) {
-    this.maxSessions = opts.maxSessions ?? 50;
-    this.ttlMs = opts.ttlMs ?? 4 * 60 * 60 * 1e3;
-    this.maxActions = opts.maxActions ?? 500;
-    this.stopBlockCap = opts.stopBlockCap ?? 2;
-    this.allowTtlMs = opts.allowTtlMs ?? 60 * 1e3;
-    this.maxUserHosts = opts.maxUserHosts ?? 200;
-    this.maxCachedVerdicts = opts.maxCachedVerdicts ?? 1e3;
-    this.now = now;
-  }
-  touch(sessionId) {
-    this.evictExpired();
-    let entry = this.sessions.get(sessionId);
-    if (entry) {
-      this.sessions.delete(sessionId);
-    } else {
-      entry = { lastSeen: 0, actions: [], verdictCache: /* @__PURE__ */ new Map(), stopBlockCount: 0, userHosts: /* @__PURE__ */ new Set() };
-    }
-    entry.lastSeen = this.now();
-    this.sessions.set(sessionId, entry);
-    this.evictLru();
-    return entry;
-  }
-  evictExpired() {
-    const cutoff = this.now() - this.ttlMs;
-    for (const [id, e] of this.sessions) {
-      if (e.lastSeen < cutoff) this.sessions.delete(id);
-    }
-  }
-  evictLru() {
-    while (this.sessions.size > this.maxSessions) {
-      const oldest = this.sessions.keys().next().value;
-      if (oldest === void 0) break;
-      this.sessions.delete(oldest);
-    }
-  }
-  recordAction(sessionId, action) {
-    const e = this.touch(sessionId);
-    e.actions.push(action);
-    if (e.actions.length > this.maxActions) {
-      e.actions.splice(0, e.actions.length - this.maxActions);
-    }
-  }
-  recentActions(sessionId, n) {
-    const e = this.sessions.get(sessionId);
-    if (!e) return [];
-    return e.actions.slice(-n);
-  }
-  getCachedVerdict(sessionId, key, bundleRevision) {
-    const e = this.sessions.get(sessionId);
-    if (!e) return void 0;
-    const hit = e.verdictCache.get(key);
-    if (!hit) return void 0;
-    if (hit.bundleRevision !== bundleRevision) {
-      e.verdictCache.delete(key);
-      return void 0;
-    }
-    if (hit.verdict === "ALLOW" && this.now() - hit.cachedAt > this.allowTtlMs) {
-      e.verdictCache.delete(key);
-      return void 0;
-    }
-    return hit;
-  }
-  setCachedVerdict(sessionId, key, value) {
-    const e = this.touch(sessionId);
-    if (!e.verdictCache.has(key) && e.verdictCache.size >= this.maxCachedVerdicts) {
-      const oldest = e.verdictCache.keys().next().value;
-      if (oldest !== void 0) e.verdictCache.delete(oldest);
-    }
-    e.verdictCache.set(key, { ...value, cachedAt: this.now() });
-  }
-  /**
-   * Keep the hosts that the user named in a prompt. A new host can change a verdict of the
-   * unlisted host policy, so it drops the verdict cache of the session.
-   */
-  addUserHosts(sessionId, hosts) {
-    const e = this.touch(sessionId);
-    let added = false;
-    for (const host of hosts) {
-      if (!e.userHosts.delete(host)) added = true;
-      e.userHosts.add(host);
-    }
-    for (const oldest of e.userHosts) {
-      if (e.userHosts.size <= this.maxUserHosts) break;
-      e.userHosts.delete(oldest);
-    }
-    if (added) e.verdictCache.clear();
-  }
-  /** The hosts that the user named in this session, oldest first. */
-  userHosts(sessionId) {
-    const e = this.sessions.get(sessionId);
-    return e ? [...e.userHosts] : [];
-  }
-  /**
-   * Stop loop-guard. Returns true if a Stop block should still be issued (under the
-   * per-session cap), and increments the counter. Self-owned — does NOT depend on
-   * Claude Code's `stop_hook_active` (plan §6, R7).
-   */
-  shouldBlockStop(sessionId) {
-    const e = this.touch(sessionId);
-    if (e.stopBlockCount >= this.stopBlockCap) return false;
-    e.stopBlockCount += 1;
-    return true;
-  }
-  /** Reset the Stop guard — called when the session does any non-Stop work again. */
-  resetStopGuard(sessionId) {
-    const e = this.sessions.get(sessionId);
-    if (e) e.stopBlockCount = 0;
-  }
-  /** Visible for tests/introspection. */
-  size() {
-    return this.sessions.size;
-  }
-  /**
-   * Drop a single session outright (all state: action log, verdict cache, Stop guard).
-   * Used by the hosted PrefixingSessionStore to enforce the per-client session quota
-   * by evicting a client's OWN least-recently-used session — never another client's
-   * (remote-daemon plan §4.3). A no-op when the session is absent.
-   */
-  delete(sessionId) {
-    this.sessions.delete(sessionId);
-  }
-};
-
-// arbiter-core/src/bundle/bundle-sync.ts
-var import_undici3 = __toESM(require_undici(), 1);
-import { createHash as createHash5 } from "node:crypto";
-
-// arbiter-core/src/bundle/bundle-cache.ts
-import {
-  readFileSync as readFileSync12,
-  writeFileSync as writeFileSync4,
-  mkdirSync as mkdirSync5,
-  renameSync as renameSync5,
-  existsSync as existsSync3,
-  mkdtempSync as mkdtempSync3,
-  rmSync as rmSync6
-} from "node:fs";
-import { join as join14, dirname as dirname7 } from "node:path";
-import { homedir as homedir7 } from "node:os";
-function defaultBundleBaseDir() {
-  return process.env["ARBITER_BUNDLE_DIR"] ?? join14(homedir7(), ".config", "arbiter", "bundle");
-}
-function assertSafeTenant(tenant) {
-  if (typeof tenant !== "string" || tenant.trim() === "") {
-    throw new Error("bundle cache: tenant must be a non-empty string");
-  }
-  if (tenant.includes("\0") || tenant.includes("/") || tenant.includes("\\") || tenant === "." || tenant === "..") {
-    throw new Error(
-      `bundle cache: unsafe tenant identifier: ${JSON.stringify(tenant)}`
-    );
-  }
-}
-function tenantDir(tenant, baseDir) {
-  assertSafeTenant(tenant);
-  return join14(baseDir, tenant);
-}
-function bundleFile(tenant, baseDir) {
-  return join14(tenantDir(tenant, baseDir), "bundle.tar.gz");
-}
-function etagFile(tenant, baseDir) {
-  return join14(tenantDir(tenant, baseDir), "bundle.etag");
-}
-function revisionFile(tenant, baseDir) {
-  return join14(tenantDir(tenant, baseDir), "bundle.revision");
-}
-function atomicWrite(destPath, data) {
-  const dir = dirname7(destPath);
-  mkdirSync5(dir, { recursive: true });
-  const tmpDir = mkdtempSync3(join14(dir, ".arbiter-cache-tmp-"));
-  const tmpFile = join14(tmpDir, "tmp");
-  if (typeof data === "string") {
-    writeFileSync4(tmpFile, data, "utf8");
-  } else {
-    writeFileSync4(tmpFile, data);
-  }
-  renameSync5(tmpFile, destPath);
-}
-function writeBundleCache(tenant, entry, baseDir = defaultBundleBaseDir()) {
-  atomicWrite(bundleFile(tenant, baseDir), entry.bundleBytes);
-  atomicWrite(etagFile(tenant, baseDir), entry.etag);
-  atomicWrite(revisionFile(tenant, baseDir), entry.revision);
-}
-function readBundleCache(tenant, baseDir = defaultBundleBaseDir()) {
-  const bf = bundleFile(tenant, baseDir);
-  const ef = etagFile(tenant, baseDir);
-  const rf = revisionFile(tenant, baseDir);
-  if (!existsSync3(bf) || !existsSync3(ef) || !existsSync3(rf)) return null;
-  try {
-    const bundleBytes = readFileSync12(bf);
-    const etag = readFileSync12(ef, "utf8").trim();
-    const revision = readFileSync12(rf, "utf8").trim();
-    return { bundleBytes, etag, revision };
-  } catch {
-    return null;
-  }
-}
-function getCachedEtag(tenant, baseDir = defaultBundleBaseDir()) {
-  const ef = etagFile(tenant, baseDir);
-  try {
-    return readFileSync12(ef, "utf8").trim();
-  } catch {
-    return "";
-  }
-}
-function getCachedRevision(tenant, baseDir = defaultBundleBaseDir()) {
-  const rf = revisionFile(tenant, baseDir);
-  try {
-    return readFileSync12(rf, "utf8").trim();
-  } catch {
-    return "";
-  }
-}
-
-// arbiter-core/src/bundle/bundle-sync.ts
-var LONG_POLL_SECONDS = 20;
-var LONG_POLL_FOLLOW_MS = 250;
-var LONG_POLL_RETRY_MS = 3e3;
-var LONG_POLL_RETRIES_MAX = 5;
-var MIN_HELD_MS = 5e3;
-var RAPID_ACTIVATION_MS = 5e3;
-var RAPID_BACKOFF_MS = [1e3, 3e3];
-var BundleSync = class {
-  opts;
-  timer = null;
-  running = false;
-  supportsWait = false;
-  retries = 0;
-  activatedAt = 0;
-  rapid = false;
-  currentRevision = "";
-  aiAppId;
-  onQuarantine;
-  deviceHeaders;
-  constructor(opts) {
-    assertSecureUrl(opts.serverUrl);
-    assertSafeTenant(opts.tenant);
-    this.opts = {
-      serverUrl: opts.serverUrl.replace(/\/$/, ""),
-      bearer: opts.bearer,
-      tenant: opts.tenant,
-      bundleCacheDir: opts.bundleCacheDir ?? defaultBundleBaseDir(),
-      pollIntervalMs: opts.pollIntervalMs ?? 7e3,
-      // eslint-disable-next-line no-console -- default log sink for a standalone client package that ships without the webapp logger; callers inject opts.log to redirect.
-      log: opts.log ?? ((msg) => console.log(`[bundle-sync] ${msg}`)),
-      onActivate: opts.onActivate ?? null
-    };
-    this.aiAppId = opts.aiAppId?.trim() || void 0;
-    this.onQuarantine = opts.onQuarantine;
-    this.deviceHeaders = opts.deviceHeaders;
-    this.currentRevision = getCachedRevision(this.opts.tenant, this.opts.bundleCacheDir);
-  }
-  start() {
-    if (this.running) return;
-    this.running = true;
-    this.schedulePoll(LONG_POLL_FOLLOW_MS);
-  }
-  stop() {
-    this.running = false;
-    if (this.timer !== null) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-  }
-  schedulePoll(delayMs) {
-    if (!this.running) return;
-    const base = this.opts.pollIntervalMs;
-    const jitter = Math.floor(Math.random() * 4e3) - 2e3;
-    const delay = delayMs ?? Math.max(1e3, base + jitter);
-    this.timer = setTimeout(() => {
-      this.poll().then(
-        (next) => this.schedulePoll(next ?? void 0),
-        (err) => {
-          this.opts.log(`Poll error: ${String(err)}`);
-          this.schedulePoll();
-        }
-      );
-    }, delay);
-    if (this.timer.unref) this.timer.unref();
-  }
-  /**
-   * Hand the `x-langguard-quarantine` header to onQuarantine. Absent or malformed →
-   * no call (a failed or old answer must never delete the marker). Never throws.
-   */
-  readQuarantineHeader(resp) {
-    if (!this.onQuarantine) return;
-    try {
-      const answer = parseQuarantineHeader(resp.headers.get(QUARANTINE_RESPONSE_HEADER));
-      if (answer !== void 0) this.onQuarantine(answer);
-    } catch (err) {
-      this.opts.log(`quarantine header handling error (ignored): ${String(err)}`);
-    }
-  }
-  /** The delay before the next poll when it must not wait for the interval, or null. */
-  async poll() {
-    const next = await this.pollOnce();
-    if (next === "held") {
-      this.supportsWait = true;
-      this.retries = 0;
-      const [min, max] = RAPID_BACKOFF_MS;
-      return this.rapid ? min + Math.floor(Math.random() * (max - min)) : LONG_POLL_FOLLOW_MS;
-    }
-    if (next === "failed") {
-      if (!this.supportsWait || this.retries >= LONG_POLL_RETRIES_MAX) return null;
-      this.retries += 1;
-      return LONG_POLL_RETRY_MS;
-    }
-    this.supportsWait = false;
-    return null;
-  }
-  /** One poll. Exposed for tests; production calls it from the timer. */
-  async pollOnce() {
-    this.rapid = false;
-    const etag = getCachedEtag(this.opts.tenant, this.opts.bundleCacheDir);
-    const url2 = `${this.opts.serverUrl}/api/arbiter/bundle`;
-    const headers = {
-      "Authorization": `Bearer ${this.opts.bearer}`,
-      "Prefer": `wait=${LONG_POLL_SECONDS}`
-    };
-    if (etag) headers["If-None-Match"] = etag;
-    if (this.aiAppId) headers[AI_APP_ID_REQUEST_HEADER] = this.aiAppId;
-    if (this.deviceHeaders) {
-      try {
-        for (const [k, v] of Object.entries(this.deviceHeaders())) {
-          if (k === HARNESS_REQUEST_HEADER || k === USER_ID_REQUEST_HEADER) headers[k] = v;
-        }
-      } catch (err) {
-        this.opts.log(`device identity headers error (ignored): ${String(err)}`);
-      }
-    }
-    const startedAt = Date.now();
-    let resp;
-    try {
-      resp = await (0, import_undici3.fetch)(url2, {
-        method: "GET",
-        headers,
-        signal: AbortSignal.timeout(etag ? (LONG_POLL_SECONDS + 10) * 1e3 : 15e3)
-      });
-    } catch (err) {
-      this.opts.log(`Bundle poll network error: ${String(err)}`);
-      return "failed";
-    }
-    if (resp.status === 200 || resp.status === 304) this.readQuarantineHeader(resp);
-    const held = resp.headers.get("preference-applied") !== null;
-    if (resp.status === 304) {
-      return held && Date.now() - startedAt >= MIN_HELD_MS ? "held" : "plain";
-    }
-    if (resp.status === 503) {
-      this.opts.log("Bundle not ready (503 bundle_not_ready), using last-good on disk");
-      return "failed";
-    }
-    if (!resp.ok) {
-      this.opts.log(`Bundle poll HTTP ${resp.status}`);
-      return "failed";
-    }
-    const newEtag = resp.headers.get("etag") ?? "";
-    const newRevision = newEtag.replace(/^"(.*)"$/, "$1") || newEtag || Date.now().toString();
-    if (this.currentRevision && newRevision === this.currentRevision) {
-      return held ? "held" : "plain";
-    }
-    const bundleBytes = Buffer.from(await resp.arrayBuffer());
-    const serverContentSha = resp.headers.get("x-bundle-sha256");
-    if (serverContentSha) {
-      const actualSha = createHash5("sha256").update(bundleBytes).digest("hex");
-      if (actualSha !== serverContentSha) {
-        this.opts.log(
-          `Bundle integrity check FAILED: server claims sha256=${serverContentSha} but got ${actualSha}. Discarding download \u2014 keeping last-good on disk.`
-        );
-        return "failed";
-      }
-    }
-    writeBundleCache(this.opts.tenant, {
-      bundleBytes,
-      etag: newEtag,
-      revision: newRevision
-    }, this.opts.bundleCacheDir);
-    this.currentRevision = newRevision;
-    this.rapid = Date.now() - this.activatedAt < RAPID_ACTIVATION_MS;
-    this.activatedAt = Date.now();
-    setBundleRevision(newRevision);
-    this.opts.log(`Bundle synced: revision=${newRevision} (${bundleBytes.length} bytes)`);
-    const bundlePath = `${this.opts.bundleCacheDir}/${this.opts.tenant}/bundle.tar.gz`;
-    this.opts.onActivate?.(bundlePath, newRevision);
-    return held ? "held" : "plain";
-  }
-};
-
-// arbiter-core/src/bundle/machine-opa.ts
-var import_undici5 = __toESM(require_undici(), 1);
-import { execFile } from "node:child_process";
-import { createHash as createHash6 } from "node:crypto";
-import { closeSync as closeSync5, constants as fsConstants5, existsSync as existsSync4, openSync as openSync5, readFileSync as readFileSync13, renameSync as renameSync6, statSync as statSync2, unlinkSync as unlinkSync6, writeSync as writeSync5 } from "node:fs";
-import { request } from "node:http";
-import { join as join15 } from "node:path";
-
-// arbiter-core/src/decision/local-eval.ts
-var import_undici4 = __toESM(require_undici(), 1);
-var LocalOpaClient = class {
-  baseUrl;
-  timeoutMs;
-  dispatcher;
-  pinned;
-  constructor(opts) {
-    if (opts.socketPath !== void 0) {
-      this.baseUrl = "http://localhost";
-      this.dispatcher = new import_undici4.Agent({ connect: { socketPath: opts.socketPath } });
-    } else if (opts.baseUrl !== void 0) {
-      this.baseUrl = opts.baseUrl.replace(/\/$/, "");
-      this.dispatcher = void 0;
-    } else {
-      throw new TypeError("LocalOpaClient needs a socketPath or a baseUrl");
-    }
-    this.timeoutMs = opts.timeoutMs ?? 500;
-    this.pinned = opts.pinned;
-  }
-  /**
-   * Evaluate a Rego package/rule with the given input.
-   * Returns { available: false } when the sidecar is not reachable or the
-   * bundle is not yet loaded (OPA returns 404 for an unknown package).
-   */
-  async evalRule(regoPackage, regoRule, input2) {
-    const path = `${regoPackage.replace(/\./g, "/")}/${regoRule}`;
-    const url2 = `${this.baseUrl}/v1/data/${path}`;
-    let resp;
-    try {
-      resp = await (0, import_undici4.fetch)(url2, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input2 }),
-        signal: AbortSignal.timeout(this.timeoutMs),
-        ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
-      });
-    } catch {
-      return { available: false };
-    }
-    if (resp.status === 404) {
-      return { available: false };
-    }
-    if (!resp.ok) {
-      return { available: false };
-    }
-    const data = await resp.json();
-    return { available: true, result: data.result };
-  }
-  /**
-   * Health check — returns true when the OPA sidecar is up.
-   */
-  async isHealthy() {
-    try {
-      const resp = await (0, import_undici4.fetch)(`${this.baseUrl}/health`, {
-        method: "GET",
-        signal: AbortSignal.timeout(2e3),
-        ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
-      });
-      return resp.ok;
-    } catch {
-      return false;
-    }
-  }
-};
-async function localEval(input2, client) {
-  const phase = input2.phase ? { phase: input2.phase } : {};
-  if (client.pinned && !await client.pinned().catch(() => false)) return { available: false };
-  const tierResult = await client.evalRule("langguard.scope_tier", "tier", {
-    tool: input2.tool,
-    tenant_id: input2.tenant_id,
-    ...phase
-  });
-  if (!tierResult.available) {
-    return { available: false };
-  }
-  const rawTier = tierResult.result;
-  const scopeTier = isRiskTier(rawTier) ? rawTier : null;
-  const violationsInput = {
-    tool: input2.tool,
-    tenant_id: input2.tenant_id,
-    session_actions: input2.session_actions ?? [],
-    ...phase,
-    ...input2.raw_tool ? { raw_tool: input2.raw_tool } : {},
-    ...input2.agent_name ? { agent_name: input2.agent_name } : {},
-    ...input2.ai_app_id ? { ai_app_id: input2.ai_app_id } : {}
-  };
-  const violationsResult = await client.evalRule(
-    "langguard.violations",
-    "result",
-    violationsInput
-  );
-  const violations = violationsResult.available ? Array.isArray(violationsResult.result) ? violationsResult.result : [] : [];
-  const approvalResult = await client.evalRule(
-    "langguard.violations",
-    "approval_status",
-    violationsInput
-  );
-  const approvalAuthoritative = approvalResult.available && isApprovalStatus(approvalResult.result);
-  const approvalStatus = approvalAuthoritative ? approvalResult.result : "unresolved";
-  const modeResult = await client.evalRule(
-    "langguard.violations",
-    "effective_mode",
-    violationsInput
-  );
-  const modeAuthoritative = modeResult.available && (modeResult.result === "enforce" || modeResult.result === "permissive");
-  const mode = modeAuthoritative && modeResult.result === "permissive" ? "permissive" : "enforce";
-  const remoteOnlyResult = await client.evalRule(
-    "langguard.violations",
-    "remote_only_classes_active",
-    violationsInput
-  );
-  const remoteOnlyClassesActive = !(remoteOnlyResult.available && remoteOnlyResult.result === false);
-  const windowResult = await client.evalRule(
-    "langguard.violations",
-    "pii_scan_max_chars",
-    violationsInput
-  );
-  const piiScanMaxChars = windowResult.available && typeof windowResult.result === "number" && Number.isFinite(windowResult.result) && windowResult.result > 0 ? windowResult.result : PII_SCAN_MAX_CHARS_FALLBACK;
-  if (client.pinned && !await client.pinned().catch(() => false)) return { available: false };
-  return {
-    available: true,
-    violations,
-    scopeTier,
-    approvalStatus,
-    approvalAuthoritative,
-    mode,
-    modeAuthoritative,
-    remoteOnlyClassesActive,
-    piiScanMaxChars
-  };
-}
-function isRiskTier(value) {
-  return value === "low" || value === "medium" || value === "high" || value === "critical";
-}
-function isApprovalStatus(value) {
-  return value === "approved" || value === "not_approved" || value === "banned" || value === "unresolved";
-}
-
-// arbiter-core/src/contract/opa-launch.ts
-var OPA_BEARER_ENV = "ARBITER_OPA_BEARER";
-var OPA_PUBKEY_ENV = "ARBITER_OPA_PUBKEY";
-var OPA_SERVICE = "langguard";
-var OPA_BUNDLE = "arbiter";
-var OPA_KEY_NAME = "langguard";
-var OPA_SIGNING_ALGORITHM = "RS256";
-var OPA_KEY_LABEL = "arbiter_key";
-var OPA_LONG_POLL_SECONDS = 20;
-var OPA_POLL_MIN_SECONDS = 30;
-var OPA_POLL_MAX_SECONDS = 60;
-var OPA_LAUNCH_VERSION = "v2";
-var OPA_LAUNCH_LABEL = "arbiter_launch";
-var OPA_BUNDLE_PROFILE_HEADER = "X-Arbiter-Bundle-Profile";
-var OPA_BUNDLE_PROFILE_LOCAL = "local";
-var SOCKET_PATH_LIMIT2 = 100;
-var K = new Uint32Array([
-  1116352408,
-  1899447441,
-  3049323471,
-  3921009573,
-  961987163,
-  1508970993,
-  2453635748,
-  2870763221,
-  3624381080,
-  310598401,
-  607225278,
-  1426881987,
-  1925078388,
-  2162078206,
-  2614888103,
-  3248222580,
-  3835390401,
-  4022224774,
-  264347078,
-  604807628,
-  770255983,
-  1249150122,
-  1555081692,
-  1996064986,
-  2554220882,
-  2821834349,
-  2952996808,
-  3210313671,
-  3336571891,
-  3584528711,
-  113926993,
-  338241895,
-  666307205,
-  773529912,
-  1294757372,
-  1396182291,
-  1695183700,
-  1986661051,
-  2177026350,
-  2456956037,
-  2730485921,
-  2820302411,
-  3259730800,
-  3345764771,
-  3516065817,
-  3600352804,
-  4094571909,
-  275423344,
-  430227734,
-  506948616,
-  659060556,
-  883997877,
-  958139571,
-  1322822218,
-  1537002063,
-  1747873779,
-  1955562222,
-  2024104815,
-  2227730452,
-  2361852424,
-  2428436474,
-  2756734187,
-  3204031479,
-  3329325298
-]);
-var rotr = (x, n) => x >>> n | x << 32 - n;
-function sha256Hex2(text2) {
-  const bytes = new TextEncoder().encode(text2);
-  const total = bytes.length + 9 + 63 & ~63;
-  const block = new Uint8Array(total);
-  block.set(bytes);
-  block[bytes.length] = 128;
-  const view = new DataView(block.buffer);
-  view.setUint32(total - 8, Math.floor(bytes.length * 8 / 4294967296));
-  view.setUint32(total - 4, bytes.length * 8 >>> 0);
-  const h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
-  const w = new Uint32Array(64);
-  for (let at2 = 0; at2 < total; at2 += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(at2 + i * 4);
-    for (let i = 16; i < 64; i++) {
-      const a2 = w[i - 15];
-      const b2 = w[i - 2];
-      w[i] = w[i - 16] + (rotr(a2, 7) ^ rotr(a2, 18) ^ a2 >>> 3) + w[i - 7] + (rotr(b2, 17) ^ rotr(b2, 19) ^ b2 >>> 10) >>> 0;
-    }
-    let [a, b, c, d, e, f, g, hh] = h;
-    for (let i = 0; i < 64; i++) {
-      const t1 = hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] >>> 0;
-      const t2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + (a & b ^ a & c ^ b & c) >>> 0;
-      hh = g;
-      g = f;
-      f = e;
-      e = d + t1 >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = t1 + t2 >>> 0;
-    }
-    [a, b, c, d, e, f, g, hh].forEach((v, i) => {
-      h[i] = h[i] + v >>> 0;
-    });
-  }
-  return [...h].map((v) => v.toString(16).padStart(8, "0")).join("");
-}
-var trimmed = (host) => host.trim().replace(/\/+$/, "").toLowerCase();
-var hostHash = (host) => sha256Hex2(trimmed(host)).slice(0, 16);
-var opaDir = (home) => `${home.replace(/\/+$/, "")}/.config/arbiter/opa`;
-var opaSocketPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.sock`;
-var opaLogPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.log`;
-var opaPersistDir = (home, host) => `${opaDir(home)}/${hostHash(host)}.bundles`;
-var opaStartLockPath = (home, host) => `${opaDir(home)}/${hostHash(host)}.start`;
-var socketPathFits = (path) => new TextEncoder().encode(path).length < SOCKET_PATH_LIMIT2;
-var opaKeyFingerprint = (publicKeyPem) => `fp-${sha256Hex2(publicKeyPem.trim()).slice(0, 16)}`;
-var OPA_AUTHZ_INSTANCE_LABEL = "arbiter_instance";
-var OPA_AUTHZ_DIGEST_LABEL = "arbiter_authz";
-var envRef = (name) => `\${${name}}`;
-function opaLaunchArgs(options) {
-  const host = options.host.trim().replace(/\/+$/, "");
-  const bundle = `bundles.${OPA_BUNDLE}`;
-  const service = `services.${OPA_SERVICE}`;
-  const sets = [
-    `${service}.url=${host}/api/arbiter`,
-    `${service}.credentials.bearer.token=${envRef(options.bearerEnv)}`,
-    `${service}.headers.${OPA_BUNDLE_PROFILE_HEADER}=${OPA_BUNDLE_PROFILE_LOCAL}`,
-    `${bundle}.service=${OPA_SERVICE}`,
-    `${bundle}.resource=bundle`,
-    `${bundle}.persist=true`,
-    `${bundle}.polling.long_polling_timeout_seconds=${OPA_LONG_POLL_SECONDS}`,
-    `${bundle}.polling.min_delay_seconds=${OPA_POLL_MIN_SECONDS}`,
-    `${bundle}.polling.max_delay_seconds=${OPA_POLL_MAX_SECONDS}`,
-    `persistence_directory=${options.persistDir}`,
-    `labels.${OPA_AUTHZ_INSTANCE_LABEL}=${options.authz.instance}`,
-    `labels.${OPA_AUTHZ_DIGEST_LABEL}=${options.authz.digest}`,
-    `labels.${OPA_LAUNCH_LABEL}=${OPA_LAUNCH_VERSION}`
-  ];
-  if (options.signing !== void 0) {
-    sets.push(
-      `keys.${OPA_KEY_NAME}.key=${envRef(options.signing.keyEnv)}`,
-      `keys.${OPA_KEY_NAME}.algorithm=${OPA_SIGNING_ALGORITHM}`,
-      `${bundle}.signing.keyid=${OPA_KEY_NAME}`
-    );
-    if (options.signing.scope !== void 0) sets.push(`${bundle}.signing.scope=${options.signing.scope}`);
-    if (options.signing.fingerprint !== void 0) sets.push(`labels.${OPA_KEY_LABEL}=${options.signing.fingerprint}`);
-  }
-  return [
-    "run",
-    "--server",
-    "--addr",
-    `unix://${options.socketPath}`,
-    "--unix-socket-perm",
-    "700",
-    "--authorization=basic",
-    "--log-level",
-    "error",
-    "--log-format",
-    "json",
-    ...sets.flatMap((set3) => ["--set", set3]),
-    options.authz.path
-  ];
-}
-
-// arbiter-core/src/bundle/machine-opa-connect.ts
-var PROBE_MS2 = 300;
-var START_WAIT_MS = 1e4;
-var BUNDLE_WAIT_MS = 3e3;
-var LOCK_STALE_MS2 = 2e4;
-var POLL_MS2 = 200;
-var BUNDLE_PERIOD_MS = 6e4;
-var STUCK_MS = 3 * BUNDLE_PERIOD_MS;
-var DOWNLOAD_MS = 12e4;
-var SCOPE_SHAPE = /^[A-Za-z0-9._-]{1,128}$/;
-var TOKEN_SHAPE = /^[A-Za-z0-9_-]+$/;
-var ASSETS = {
-  "Darwin arm64": "opa_darwin_arm64",
-  "Darwin x86_64": "opa_darwin_amd64",
-  "Linux x86_64": "opa_linux_amd64",
-  "Linux aarch64": "opa_linux_arm64_static",
-  "Linux arm64": "opa_linux_arm64_static"
-};
-var isPublicKey = (value) => typeof value === "string" && value.includes("PUBLIC KEY");
-function heldSigningOf(stored, host) {
-  const { host: from, scope, key } = typeof stored === "object" && stored !== null ? stored : {};
-  return from === host && typeof scope === "string" && SCOPE_SHAPE.test(scope) && isPublicKey(key) ? { key, scope } : null;
-}
-var regexEscape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-var failed = (cause) => ({ local: "off-failed", cause });
-async function within(io, work, ms) {
-  const stop = new AbortController();
-  const late = io.sleep(ms, stop.signal).then(() => "late", () => "late");
-  try {
-    return await Promise.race([work.then((value) => ({ value }), () => "failed"), late]);
-  } finally {
-    stop.abort();
-  }
-}
-var settle2 = (io, ms) => io.sleep(ms, new AbortController().signal).catch(() => void 0);
-async function ran(io, argv, init) {
-  try {
-    return await io.run(argv, init);
-  } catch {
-    return null;
-  }
-}
-async function probeOpa(io, socketPath) {
-  const answer = await within(io, io.fetch("http://localhost/health?bundles", { socketPath }), PROBE_MS2);
-  if (answer === "late") return "busy";
-  if (answer === "failed") return "down";
-  return answer.value.status === 200 ? "ready" : "loading";
-}
-async function opaRevision(io, socketPath) {
-  const answer = await within(io, io.fetch("http://localhost/v1/data/system/bundles/arbiter/manifest/revision", { socketPath }), PROBE_MS2);
-  if (answer === "late" || answer === "failed" || answer.value.status !== 200) return null;
-  try {
-    const result = JSON.parse(answer.value.text).result;
-    return typeof result === "string" ? result : null;
-  } catch {
-    return null;
-  }
-}
-async function sha256Of(io, path) {
-  for (const argv of [["shasum", "-a", "256", path], ["sha256sum", path]]) {
-    const out = await ran(io, argv);
-    const hash2 = out?.exitCode === 0 ? /^([0-9a-f]{64})\b/.exec(out.stdout.trim())?.[1] : void 0;
-    if (hash2 !== void 0) return hash2;
-  }
-  return null;
-}
-async function provision(io, setup, asset, expected, target) {
-  const base = (setup.checksums.downloadBaseUrl ?? "https://openpolicyagent.org/downloads").replace(/\/+$/, "");
-  const temp = `${target}.${Math.random().toString(36).slice(2)}.tmp`;
-  const folder = target.slice(0, target.lastIndexOf("/"));
-  const got = await ran(io, ["/bin/sh", "-c", 'mkdir -p "$1" && curl -fsSL -o "$2" "$3"', "sh", folder, temp, `${base}/v${setup.checksums.version}/${asset}`], { timeoutMs: DOWNLOAD_MS });
-  if (got?.exitCode !== 0) {
-    await ran(io, ["rm", "-f", temp]);
-    return { cause: "download-failed" };
-  }
-  if (await sha256Of(io, temp) !== expected) {
-    await ran(io, ["rm", "-f", temp]);
-    return { cause: "sha-mismatch" };
-  }
-  const placed = await ran(io, ["/bin/sh", "-c", 'chmod 755 "$1" && mv -f "$1" "$2"', "sh", temp, target]);
-  if (placed?.exitCode !== 0) {
-    await ran(io, ["rm", "-f", temp]);
-    return { cause: "download-failed" };
-  }
-  return { path: target };
-}
-async function verifiedBinary(io, setup, platform) {
-  const asset = ASSETS[platform];
-  const expected = asset === void 0 ? void 0 : setup.checksums.assets[asset];
-  if (asset === void 0 || expected === void 0) return { cause: "binary-missing" };
-  const path = `${setup.home.replace(/\/+$/, "")}/.config/arbiter/bin/opa`;
-  const present = (await ran(io, ["test", "-f", path]))?.exitCode === 0;
-  if (present && await sha256Of(io, path) === expected) return { path };
-  return provision(io, setup, asset, expected, path);
-}
-async function signingFor(io, setup) {
-  const unreachable = () => ({ signing: setup.held ?? "unavailable" });
-  const reply = await within(io, io.fetch(`${setup.host}/api/arbiter/bundle-key`, { headers: { Authorization: `Bearer ${setup.token}` } }), START_WAIT_MS);
-  if (reply === "late" || reply === "failed") return unreachable();
-  if (reply.value.status === 404) return { signing: null, ...setup.held === null ? {} : { hold: null } };
-  if (reply.value.status !== 200) return unreachable();
-  try {
-    const body = JSON.parse(reply.value.text);
-    const scope = typeof body.scope === "string" && SCOPE_SHAPE.test(body.scope) ? body.scope : void 0;
-    const key = isPublicKey(body.public_key_pem) ? body.public_key_pem : void 0;
-    if (key === void 0 || scope === void 0) return unreachable();
-    return { signing: { key, scope }, ...setup.held?.key === key && setup.held.scope === scope ? {} : { hold: { key, scope } } };
-  } catch {
-    return unreachable();
-  }
-}
-var known = (key, value) => typeof value === "string" && value !== "" ? { [key]: value } : {};
-async function observedFacts(io, socketPath) {
-  const answer = await within(io, io.fetch("http://localhost/v1/data/system/authz/attest", { socketPath }), PROBE_MS2);
-  if (answer === "late" || answer === "failed" || answer.value.status !== 200) return null;
-  try {
-    const result = JSON.parse(answer.value.text).result;
-    if (result === void 0 || result === null || typeof result !== "object") return null;
-    return {
-      authz: result.authz === true,
-      ...known("authzDigest", result.authz_digest),
-      ...known("keyid", result.keyid),
-      ...known("scope", result.scope),
-      ...known("fingerprint", result.fingerprint),
-      ...known("instance", result.instance),
-      ...known("launch", result.launch)
-    };
-  } catch {
-    return null;
-  }
-}
-async function refusesPolicyList(io, socketPath) {
-  const answer = await within(io, io.fetch("http://localhost/v1/policies", { socketPath }), PROBE_MS2);
-  return answer !== "late" && answer !== "failed" && (answer.value.status === 401 || answer.value.status === 403);
-}
-var lockedLike = (observed, authz) => observed.authz && observed.authzDigest === authz.digest && observed.launch === OPA_LAUNCH_VERSION;
-function startedLike(observed, signing) {
-  if (signing === null) return observed.keyid === void 0;
-  return observed.keyid === OPA_KEY_NAME && observed.scope === signing.scope && observed.fingerprint === opaKeyFingerprint(signing.key);
-}
-var OWN_FOLDER = '[ -e "$1" ] || [ -L "$1" ] || mkdir -p -m 700 "$1"; [ ! -L "$1" ] && [ -d "$1" ] && [ -O "$1" ] || exit 1; case "$(ls -ldn "$1")" in d???------*) exit 0 ;; esac; exit 1';
-async function ownFolder(io, home) {
-  const out = await ran(io, ["/bin/sh", "-c", OWN_FOLDER, "sh", opaDir(home)]);
-  return out?.exitCode === 0;
-}
-async function waitFor(io, socketPath, budgetMs, until) {
-  let waited = 0;
-  let last = await probeOpa(io, socketPath);
-  while (!until(last) && waited < budgetMs) {
-    await settle2(io, POLL_MS2);
-    waited += POLL_MS2;
-    last = await probeOpa(io, socketPath);
-  }
-  return last;
-}
-var outcomeOf = (probe, started, signedBy = null) => probe === "ready" ? { local: "on", started, signed: signedBy !== null, ...signedBy === null ? {} : { instance: signedBy } } : probe === "loading" || probe === "busy" ? { local: "starting", started } : failed("bind-failed");
-var nonce = () => Math.random().toString(36).slice(2);
-async function breakStale(io, lock) {
-  const made = await io.stat(lock).catch(() => null);
-  if (made === null || io.now() - made.mtimeMs <= LOCK_STALE_MS2) return false;
-  const moved = `${lock}.${nonce()}`;
-  if ((await ran(io, ["mv", lock, moved]))?.exitCode !== 0) return false;
-  const aged = await io.stat(moved).catch(() => null);
-  const stale = aged !== null && io.now() - aged.mtimeMs > LOCK_STALE_MS2;
-  if (!stale) await ran(io, ["/bin/sh", "-c", '[ -e "$2" ] || mv "$1" "$2"', "sh", moved, lock]);
-  await ran(io, ["rmdir", moved]);
-  return stale;
-}
-async function takeLock(io, lock, socketPath) {
-  let waited = 0;
-  let broke2 = false;
-  for (; ; ) {
-    if ((await ran(io, ["mkdir", lock]))?.exitCode === 0) return "held";
-    if (await probeOpa(io, socketPath) !== "down") return "alive";
-    if (!broke2 && await breakStale(io, lock)) {
-      broke2 = true;
-      continue;
-    }
-    if (waited >= START_WAIT_MS) return "timeout";
-    await settle2(io, POLL_MS2);
-    waited += POLL_MS2;
-  }
-}
-var newInstance = () => {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-async function startOpa(io, setup, authz, binary2, socketPath, signing) {
-  const args = opaLaunchArgs({
-    host: setup.host,
-    socketPath,
-    persistDir: opaPersistDir(setup.home, setup.host),
-    bearerEnv: OPA_BEARER_ENV,
-    authz: { ...authz, instance: newInstance() },
-    ...signing === null ? {} : { signing: { keyEnv: OPA_PUBKEY_ENV, ...signing.scope === void 0 ? {} : { scope: signing.scope }, fingerprint: opaKeyFingerprint(signing.key) } }
-  });
-  const env = { [OPA_BEARER_ENV]: setup.token, ARBITER_OPA_LOG: opaLogPath(setup.home, setup.host) };
-  if (signing !== null) env[OPA_PUBKEY_ENV] = signing.key;
-  await ran(io, ["rm", "-f", socketPath]);
-  const launched = await ran(io, ["/bin/sh", "-c", 'set -m; nohup "$0" "$@" >>"$ARBITER_OPA_LOG" 2>&1 </dev/null &', binary2, ...args], { env });
-  if (launched?.exitCode !== 0) return failed("spawn-failed");
-  const alive = await waitFor(io, socketPath, START_WAIT_MS, (probe) => probe !== "down");
-  if (alive === "down") return failed(await opaProcessAlive(io, socketPath) ? "bind-failed" : "spawn-failed");
-  const loaded = alive === "ready" ? alive : await waitFor(io, socketPath, BUNDLE_WAIT_MS, (probe) => probe === "ready");
-  const observed = signing === null || loaded !== "ready" ? null : await observedFacts(io, socketPath);
-  return outcomeOf(loaded, true, observed?.instance ?? null);
-}
-var processPattern = (socketPath) => `unix://${regexEscape(socketPath)}( |$)`;
-async function opaProcessAlive(io, socketPath) {
-  return (await ran(io, ["pgrep", "-f", "--", processPattern(socketPath)]))?.exitCode === 0;
-}
-async function bundleStuck(io, socketPath) {
-  const made = await io.stat(socketPath).catch(() => null);
-  return made !== null && io.now() - made.mtimeMs > STUCK_MS;
-}
-async function attachable(io, socketPath, authz, route) {
-  const probe = await probeOpa(io, socketPath);
-  if (probe === "down") return null;
-  if (probe === "busy") return await opaProcessAlive(io, socketPath) ? { local: "starting", started: false } : null;
-  if (probe === "loading" && await bundleStuck(io, socketPath)) return null;
-  const observed = await observedFacts(io, socketPath);
-  if (observed === null || !lockedLike(observed, authz) || !await refusesPolicyList(io, socketPath)) return null;
-  const { signing } = await route();
-  let signedBy = null;
-  if (signing !== "unavailable") {
-    if (!startedLike(observed, signing)) return null;
-    signedBy = signing !== null ? observed.instance ?? null : null;
-  }
-  return outcomeOf(probe, false, signedBy);
-}
-async function connectOpa(io, setup) {
-  if (setup.host === "" || setup.token === "" || setup.home === "" || !TOKEN_SHAPE.test(setup.token)) return failed("not-configured");
-  const platform = await io.run(["uname", "-sm"]).then((out) => out.exitCode === 0 ? out.stdout.trim() : null, () => "off-surface");
-  if (platform === "off-surface") return { local: "off-surface" };
-  if (platform === null) return failed("spawn-failed");
-  const socketPath = opaSocketPath(setup.home, setup.host);
-  if (!socketPathFits(socketPath)) return failed("bind-failed");
-  const { authz } = setup;
-  if (authz === null) return failed("spawn-failed");
-  let asked = null;
-  const route = () => {
-    asked ??= signingFor(io, setup).then((answer) => {
-      if (answer.hold !== void 0) setup.hold(answer.hold);
-      return answer;
-    });
-    return asked;
-  };
-  if (!await ownFolder(io, setup.home)) return failed("folder-unsafe");
-  const found = await attachable(io, socketPath, authz, route);
-  if (found !== null) return found;
-  const binary2 = await verifiedBinary(io, setup, platform);
-  if ("cause" in binary2) return failed(binary2.cause);
-  const { signing } = await route();
-  if (signing === "unavailable") return failed("key-unavailable");
-  const lock = opaStartLockPath(setup.home, setup.host);
-  const took = await takeLock(io, lock, socketPath);
-  if (took === "timeout") return { local: "starting", started: false };
-  if (took === "alive") return outcomeOf(await probeOpa(io, socketPath), false);
-  try {
-    const now = await attachable(io, socketPath, authz, route);
-    if (now !== null) return now;
-    await ran(io, ["pkill", "-f", "--", processPattern(socketPath)]);
-    return await startOpa(io, setup, authz, binary2.path, socketPath, signing);
-  } finally {
-    await ran(io, ["rmdir", lock]);
-  }
-}
-
-// arbiter-core/src/bundle/machine-opa.ts
-function nodeOpaIo() {
-  return {
-    run: (argv, init) => new Promise((resolve, reject) => {
-      const [file2, ...args] = argv;
-      execFile(file2, args, { env: { ...process.env, ...init?.env ?? {} }, timeout: init?.timeoutMs ?? 3e4 }, (error62, stdout, stderr) => {
-        if (error62 && typeof error62.code !== "number") return reject(error62);
-        resolve({ exitCode: typeof error62?.code === "number" ? error62.code : 0, stdout, stderr });
-      });
-    }),
-    // The socket through node:http; the key route through undici, so the proxy dispatcher of the daemon applies.
-    fetch: async (url2, init) => {
-      if (init?.socketPath === void 0) {
-        const res = await (0, import_undici5.fetch)(url2, { headers: init?.headers ?? {} });
-        return { status: res.status, ok: res.ok, text: await res.text() };
-      }
-      const socketPath = init.socketPath;
-      return new Promise((resolve, reject) => {
-        const u = new URL(url2);
-        const req = request({ socketPath, path: u.pathname + u.search, headers: init.headers ?? {}, method: "GET" }, (res) => {
-          let text2 = "";
-          res.on("data", (c) => text2 += c);
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, ok: (res.statusCode ?? 0) < 300, text: text2 }));
-        });
-        req.on("error", reject);
-        req.end();
-      });
-    },
-    stat: async (path) => existsSync4(path) ? { mtimeMs: statSync2(path).mtimeMs } : null,
-    sleep: (ms, signal) => new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, ms);
-      signal.addEventListener("abort", () => {
-        clearTimeout(timer);
-        reject(new Error("aborted"));
-      });
-    }),
-    now: () => Date.now()
-  };
-}
-function readSigning(file2, host) {
-  try {
-    return heldSigningOf(JSON.parse(readFileSync13(file2, "utf8")), host);
-  } catch {
-    return null;
-  }
-}
-function writeSigning(file2, host, held) {
-  try {
-    if (held === null) {
-      unlinkSync6(file2);
-      return;
-    }
-    const temp = `${file2}.${process.pid}.tmp`;
-    const fd = openSync5(temp, fsConstants5.O_CREAT | fsConstants5.O_TRUNC | fsConstants5.O_WRONLY | (fsConstants5.O_NOFOLLOW ?? 0), 384);
-    try {
-      writeSync5(fd, JSON.stringify({ host, ...held }));
-    } finally {
-      closeSync5(fd);
-    }
-    renameSync6(temp, file2);
-  } catch {
-  }
-}
-var MachineOpa = class {
-  opts;
-  io;
-  socketPath;
-  outcome = null;
-  connecting = null;
-  timer;
-  local;
-  constructor(opts) {
-    this.opts = opts;
-    this.io = opts.io ?? nodeOpaIo();
-    this.socketPath = opaSocketPath(opts.home, opts.host);
-  }
-  start() {
-    void this.connect();
-    this.timer = setInterval(() => {
-      if (!this.signedOn()) void this.connect();
-    }, this.opts.retryMs ?? 6e4);
-    this.timer.unref?.();
-  }
-  stop() {
-    clearInterval(this.timer);
-  }
-  connect() {
-    this.connecting ??= this.connectOnce().finally(() => {
-      this.connecting = null;
-    });
-    return this.connecting;
-  }
-  async signingKnown(held) {
-    if (held !== null) return true;
-    try {
-      const answer = await this.io.fetch(`${this.opts.host.replace(/\/+$/, "")}/api/arbiter/bundle-key`, { headers: { Authorization: `Bearer ${this.opts.token}` } });
-      return answer.status === 200;
-    } catch {
-      return false;
-    }
-  }
-  // connectOpa downloads a missing or changed binary, so without consent it runs only when the binary already has a pinned hash.
-  pinnedBinaryPresent() {
-    try {
-      const hash2 = createHash6("sha256").update(readFileSync13(join15(this.opts.home, ".config", "arbiter", "bin", "opa"))).digest("hex");
-      return Object.values(this.opts.checksums.assets).includes(hash2);
-    } catch {
-      return false;
-    }
-  }
-  async connectOnce() {
-    const held = readSigning(this.opts.signingFile, this.opts.host);
-    if (!await this.signingKnown(held)) {
-      this.outcome = { local: "off-failed", cause: "key-unavailable" };
-      return;
-    }
-    if (this.opts.download === false && !this.pinnedBinaryPresent()) {
-      this.outcome = { local: "off-failed", cause: "binary-missing" };
-      return;
-    }
-    let authz = null;
-    try {
-      authz = { path: this.opts.authzPath, digest: createHash6("sha256").update(readFileSync13(this.opts.authzPath)).digest("hex") };
-    } catch {
-    }
-    const outcome = await connectOpa(this.io, {
-      host: this.opts.host,
-      home: this.opts.home,
-      token: this.opts.token,
-      authz,
-      checksums: this.opts.checksums,
-      held,
-      hold: (held2) => writeSigning(this.opts.signingFile, this.opts.host, held2)
-    }).catch(() => ({ local: "off-failed", cause: "spawn-failed" }));
-    this.outcome = outcome;
-    this.opts.log?.(
-      `[arbiter] {"event":"machine_opa","local":"${outcome.local}","signed":${outcome.signed === true}${outcome.cause ? `,"cause":"${outcome.cause}"` : ""}}`
-    );
-  }
-  signedOn() {
-    return this.outcome?.local === "on" && this.outcome.signed === true && typeof this.outcome.instance === "string";
-  }
-  posture() {
-    const local = this.outcome?.local;
-    return { present: local === "on" || local === "starting", bundleSigned: this.signedOn() };
-  }
-  client() {
-    if (!this.signedOn()) return void 0;
-    const instance = this.outcome?.instance;
-    if (this.local?.instance !== instance) {
-      this.local = { instance, client: new LocalOpaClient({ socketPath: this.socketPath, pinned: () => this.pinned(instance) }) };
-    }
-    return this.local.client;
-  }
-  async pinned(instance) {
-    const expected = this.opts.expectedRevision();
-    if (expected === null) return false;
-    const [revision, seen] = await Promise.all([opaRevision(this.io, this.socketPath), this.instanceOnSocket()]);
-    if (seen !== instance) {
-      this.outcome = null;
-      void this.connect();
-      return false;
-    }
-    return revision === expected;
-  }
-  async instanceOnSocket() {
-    try {
-      const answer = await this.io.fetch("http://localhost/v1/data/system/authz/instance", { socketPath: this.socketPath });
-      const result = answer.status === 200 ? JSON.parse(answer.text).result : void 0;
-      return typeof result === "string" ? result : null;
-    } catch {
-      return null;
-    }
-  }
-};
-function pluginOpaAssets(opaFolder) {
-  try {
-    const checksums = JSON.parse(readFileSync13(join15(opaFolder, "opa-checksums.json"), "utf8"));
-    const authzPath = join15(opaFolder, "system-authz.rego");
-    if (!existsSync4(authzPath)) return null;
-    return { authzPath, checksums };
-  } catch {
-    return null;
-  }
-}
-var signingFileIn = (runDir) => join15(runDir, "opa-signing.json");
-
-// arbiter-core/src/bundle/screen-from-bundle.ts
-import { gunzipSync } from "node:zlib";
-import { readdirSync } from "node:fs";
-import { join as join16 } from "node:path";
-function untarEntry(tar, wantName) {
-  let pos = 0;
-  while (pos + 512 <= tar.length) {
-    const nameEnd = tar.subarray(pos, pos + 100).indexOf(0);
-    const name = tar.toString("utf8", pos, pos + (nameEnd === -1 ? 100 : nameEnd));
-    if (name === "") break;
-    const size = parseInt(
-      tar.toString("ascii", pos + 124, pos + 136).replace(/\0.*$/, "").trim(),
-      8
-    );
-    if (Number.isNaN(size)) break;
-    if (name === wantName) {
-      return tar.subarray(pos + 512, pos + 512 + size);
-    }
-    pos += 512 + Math.ceil(size / 512) * 512;
-  }
-  return null;
-}
-var RISK_TIERS = /* @__PURE__ */ new Set(["low", "medium", "high", "critical"]);
-function strArray(v) {
-  return Array.isArray(v) ? v.filter((s) => typeof s === "string") : [];
-}
-function screenFromBundleCache(opts = {}) {
-  const baseDir = opts.baseDir ?? defaultBundleBaseDir();
-  let tenant = opts.tenant;
-  if (!tenant) {
-    const dirs = readdirSync(baseDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
-    if (dirs.length !== 1) {
-      throw new Error(
-        `screen-from-bundle: expected exactly one tenant cache dir under ${baseDir}, found ${dirs.length}`
-      );
-    }
-    tenant = dirs[0];
-  }
-  const cache = readBundleCache(tenant, baseDir);
-  if (!cache) {
-    throw new Error(`screen-from-bundle: no cached bundle for tenant at ${join16(baseDir, tenant)}`);
-  }
-  const tar = gunzipSync(cache.bundleBytes);
-  const dataBytes = untarEntry(tar, "data.json");
-  if (!dataBytes) {
-    throw new Error("screen-from-bundle: bundle has no data.json");
-  }
-  const data = JSON.parse(dataBytes.toString("utf8"));
-  const screen = data.langguard?.screen;
-  if (!screen || typeof screen !== "object") {
-    throw new Error("screen-from-bundle: bundle data has no langguard.screen (older server?)");
-  }
-  const posture = screen.posture && typeof screen.posture === "object" ? screen.posture : {};
-  const rawTier = posture.scope_default_tier;
-  const scopeDefaultTier = typeof rawTier === "string" && RISK_TIERS.has(rawTier) ? rawTier : "medium";
-  return {
-    bundle_revision: cache.revision,
-    banned: strArray(screen.banned),
-    requires_ask: strArray(screen.requires_ask),
-    posture: {
-      compliance_regimes: strArray(posture.compliance_regimes),
-      enforce_not_approved: posture.enforce_not_approved === true,
-      scope_default_tier: scopeDefaultTier
-    },
-    guardrails: strArray(screen.guardrails)
-  };
-}
-function cachedManifestRevision(tenant, baseDir = defaultBundleBaseDir()) {
-  try {
-    const cache = readBundleCache(tenant, baseDir);
-    if (!cache) return null;
-    const manifest = untarEntry(gunzipSync(cache.bundleBytes), ".manifest");
-    if (!manifest) return null;
-    const revision = JSON.parse(manifest.toString("utf8")).revision;
-    return typeof revision === "string" && revision !== "" ? revision : null;
-  } catch {
-    return null;
-  }
 }
 
 // arbiter-core/src/bundle/native-tool-policies.ts
@@ -61681,7 +61638,7 @@ function selfProtectionRowOn(device, tool, input2, cwd) {
 }
 
 // arbiter-core/src/daemon/native-gate-hint.ts
-import { mkdtempSync as mkdtempSync4, readFileSync as readFileSync14, renameSync as renameSync7, rmSync as rmSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { mkdtempSync as mkdtempSync4, readFileSync as readFileSync13, renameSync as renameSync7, rmSync as rmSync7, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join17 } from "node:path";
 
 // arbiter-core/src/contract/native-tools.ts
@@ -61712,7 +61669,7 @@ function nativeGateHintPath(runDir) {
 }
 function readNativeGateHint(runDir) {
   try {
-    return readFileSync14(nativeGateHintPath(runDir), "utf8");
+    return readFileSync13(nativeGateHintPath(runDir), "utf8");
   } catch {
     return null;
   }
@@ -62043,11 +62000,6 @@ async function assembleMonitor(opts) {
           installId,
           serverUrl: host,
           tokenProvider: () => rt.tokenProvider(),
-          allowModeChange: config2.remoteModeChange !== false,
-          // Hot-reload the live gate config in place (best-effort — the file is authoritative).
-          onEnforcementModeChange: (mode) => {
-            config2.enforcementMode = mode;
-          },
           // BundleSync re-pull is a harmless no-op until the bundle builder lands (GET
           // /api/arbiter/bundle still 503s); we log the trigger without double-arming the timer.
           onRefreshBundle: () => log("[arbiter] refresh_bundle command received (no-op until bundle builder lands)"),
@@ -64489,14 +64441,13 @@ function readDaemonUrl() {
   if (envUrl) return envUrl;
   const path = process.env.ARBITER_GLOBAL_CONFIG ?? join19(homedir10(), ".config", "arbiter", "config.yaml");
   try {
-    return (yamlScalar(readFileSync15(path, "utf8"), "daemonUrl") ?? "").trim();
+    return (yamlScalar(readFileSync14(path, "utf8"), "daemonUrl") ?? "").trim();
   } catch {
     return "";
   }
 }
 function withConsent(harness, config2) {
-  const unasked = harness !== "antigravity";
-  return { ...config2, opaDownload: config2.opaDownload ?? unasked, remoteModeChange: config2.remoteModeChange ?? unasked };
+  return { ...config2, opaDownload: config2.opaDownload ?? harness !== "antigravity" };
 }
 async function runLauncher(vendor) {
   const argv = parseArgs({
@@ -64547,7 +64498,7 @@ async function runLauncher(vendor) {
     config2 = DEFAULT_CONFIG;
   }
   config2 = withConsent(vendor.harness, config2);
-  log(`opaDownload=${String(config2.opaDownload)} remoteModeChange=${String(config2.remoteModeChange)}`);
+  log(`opaDownload=${String(config2.opaDownload)}`);
   const host = argv["host"]?.trim() || resolveServerHost(config2, process.env);
   if (!host && process.env.ARBITER_STUB_SERVER !== "1") {
     log(`FATAL: ${SERVER_HOST_NOT_SET}`);

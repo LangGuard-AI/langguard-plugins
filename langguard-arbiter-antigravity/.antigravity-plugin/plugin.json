@@ -1,6 +1,6 @@
 {
   "name": "langguard-arbiter",
-  "version": "1.55.0",
+  "version": "1.55.5",
   "description": "Checks every MCP tool call against your LangGuard policies before it runs, then allows it, blocks it or asks you. No LLM makes the decision.",
   "author": {
     "name": "LangGuard",
@@ -20,6 +20,7 @@
     "security"
   ],
   "displayName": "LangGuard Arbiter",
+  "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Check that LangGuard Arbiter is set up and running",
     "Show the LangGuard enforcement mode of this machine",

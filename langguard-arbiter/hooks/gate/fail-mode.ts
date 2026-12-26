@@ -90,40 +90,12 @@ export function developerText(decision: Decision, hostName: string): string {
 export const isSetupFault = (judgment: Judgment): boolean => judgment.kind === 'fault' && ROWS[judgment.fault.kind].reason === 'setup'
 
 let configured: ArbiterMode = 'cooperative'
-let effective: ArbiterMode = 'cooperative'
-let pinned = false
 
-export function setConfiguredMode(mode: ArbiterMode, isPinned: boolean): void {
+export function setConfiguredMode(mode: ArbiterMode): void {
   configured = mode
-  effective = mode
-  pinned = isPinned
 }
 
-// A stored override may only tighten the configured mode (interrogate A10).
-export function applyStoredOverride(stored: unknown): ArbiterMode {
-  if (pinned) effective = configured
-  else if (stored === 'strict') effective = 'strict'
-  else if (stored === 'cooperative' && (configured === 'cooperative' || pinned)) effective = configured
-  return effective
-}
-
-export type ServerModeResult = 'applied' | 'pinned' | 'looser'
-
-// A server command sets the effective mode. A managed pin wins in both directions (F16), even when the command names the pinned mode, and a command may not loosen the mode below the configured one (interrogate A10).
-export function applyServerMode(mode: ArbiterMode): ServerModeResult {
-  if (pinned) {
-    effective = configured
-    return 'pinned'
-  }
-  if (mode === 'strict') {
-    effective = 'strict'
-    return 'applied'
-  }
-  effective = configured
-  return configured === 'strict' ? 'looser' : 'applied'
-}
-
-export const effectiveMode = (): ArbiterMode => effective
+export const effectiveMode = (): ArbiterMode => configured
 
 let revoked = false
 

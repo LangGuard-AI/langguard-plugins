@@ -15,7 +15,7 @@ import {
   type Command,
   type CommandResult,
 } from './evidence/heartbeat.ts'
-import { applyServerMode, applyStoredOverride, catchCount, effectiveMode, hostNameOf, isRevoked, setConfiguredMode, setRevoked } from './gate/fail-mode.ts'
+import { catchCount, effectiveMode, hostNameOf, isRevoked, setConfiguredMode, setRevoked } from './gate/fail-mode.ts'
 import type { Judgment } from './gate/machine.ts'
 import { allowTierOf, installOf, runProbes, type ProbeIo, type ProbeOutcome } from './health/probe.ts'
 import { EFFECT, LOG, isDegraded, setupSentenceOf, statusChanged, statusLineOf, statusShown } from './ui/status.ts'
@@ -68,7 +68,6 @@ async function within<T>($: EngineInterface, work: Promise<T>, fallback: T, wait
 const engineVersion = ($: EngineInterface): Promise<string> =>
   within($, $.session.version().then(v => (typeof v?.version === 'string' ? v.version : 'unknown'), () => 'unknown'), 'unknown')
 
-const MODE_OVERRIDE_KEY = 'modeOverride'
 const INSTALL_ID_KEY = 'installId'
 const REVOKED_KEY = 'revoked'
 const OPA_SIGNING_KEY = 'opaSigning'
@@ -444,24 +443,9 @@ function followIndex($: EngineInterface, gapMs: number): void {
 }
 
 const SERVER_COMMAND_TEXT = {
-  pinned: 'the mode is set by your organization',
-  looser: 'the configured mode is stricter',
-  mode: 'invalid enforcement mode',
   bundle: 'this client keeps no bundle',
   internal: 'internal error',
 } as const
-
-async function applyModeCommand($: EngineInterface, mode: unknown): Promise<CommandResult> {
-  if (mode !== 'strict' && mode !== 'cooperative') return { outcome: 'failed', detail: SERVER_COMMAND_TEXT.mode }
-  const result = applyServerMode(mode)
-  if (result !== 'applied') return { outcome: 'ignored', detail: SERVER_COMMAND_TEXT[result] }
-  await $.store.set(MODE_OVERRIDE_KEY, mode).catch(() => undefined)
-  setPostureMode(effectiveMode(), 'server-command')
-  void putMode(markerIo($), effectiveMode())
-  void $.state.set(POSTURE, posture).catch(() => {})
-  if (health !== null) showHealth($, health)
-  return { outcome: 'applied', detail: `enforcementMode=${mode}` }
-}
 
 async function applyRevoke($: EngineInterface): Promise<CommandResult> {
   setRevoked(true)
@@ -473,8 +457,6 @@ async function applyRevoke($: EngineInterface): Promise<CommandResult> {
 async function applyCommand($: EngineInterface, command: Command): Promise<CommandResult> {
   try {
     switch (command.type) {
-      case 'set_enforcement_mode':
-        return await applyModeCommand($, command.mode)
       case 'revoke_self':
         return await applyRevoke($)
       case 'refresh_bundle':
@@ -619,9 +601,8 @@ export const startSession: Hook<'session.start'> = async ($, e, next) => {
   posture = { ...posture, tier: install.tier, hostSource: install.hostSource, managedModsOnly: install.managedModsOnly }
   managedModeInvalid = install.modeInvalid
   const pinned = (await modeIsPinned($)) || install.modePinned
-  if (pinned) setConfiguredMode(managedModeInvalid ? 'strict' : config.mode, true)
-  applyStoredOverride(await $.store.get(MODE_OVERRIDE_KEY).catch(() => undefined))
-  setPostureMode(effectiveMode(), pinned ? 'managed' : effectiveMode() === config.mode ? 'config' : 'server-command')
+  if (pinned) setConfiguredMode(managedModeInvalid ? 'strict' : config.mode)
+  setPostureMode(effectiveMode(), pinned ? 'managed' : 'config')
   void putMode(markerIo($), effectiveMode())
   setRevoked((await $.store.get(REVOKED_KEY).catch(() => undefined)) === true)
   installId = await installIdOf($)

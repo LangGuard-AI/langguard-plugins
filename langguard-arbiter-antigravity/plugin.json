@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "langguard-arbiter",
-  "version": "1.55.0",
+  "version": "1.55.5",
   "description": "Checks every MCP tool call against your LangGuard policies before it runs, then allows it, blocks it or asks you. No LLM makes the decision.",
   "author": {
     "name": "LangGuard",
