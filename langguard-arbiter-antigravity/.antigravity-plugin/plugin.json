@@ -1,6 +1,6 @@
 {
   "name": "langguard-arbiter",
-  "version": "1.55.5",
+  "version": "1.55.6",
   "description": "Checks every MCP tool call against your LangGuard policies before it runs, then allows it, blocks it or asks you. No LLM makes the decision.",
   "author": {
     "name": "LangGuard",
