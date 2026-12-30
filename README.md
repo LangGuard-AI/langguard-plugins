@@ -421,7 +421,7 @@ until the pre-launch live-verify pass completes.
 In your shell:
 
 ```
-agy plugin install LangGuard-AI/langguard-plugins/langguard-arbiter-antigravity
+agy plugin install https://github.com/LangGuard-AI/langguard-plugins/tree/main/langguard-arbiter-antigravity
 ```
 
 Or **folder-drop**: copy the `langguard-arbiter-antigravity/` directory to
