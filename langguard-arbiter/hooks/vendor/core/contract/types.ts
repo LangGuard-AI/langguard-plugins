@@ -359,6 +359,21 @@ export interface VerdictResult {
   trace_handled?: true;
 }
 
+/** One event of POST /api/arbiter/decisions. Mirror of ArbiterDecisionRecord in shared/behavior/api.ts. */
+export interface ArbiterDecisionRecord {
+  /** ISO 8601 UTC, the time of the decision on the device. */
+  at: string;
+  verdict: 'BLOCK' | 'ASK';
+  evaluated: 'cache' | 'local';
+  applied_rule: string;
+  /** The tool name as the harness gave it. */
+  tool: string;
+  session_id: string;
+  agent_name?: string;
+  ai_app_id?: string;
+  user_id?: string;
+}
+
 // ── HEARTBEAT — POST /api/arbiter/heartbeat (Arbiter Management) ────────────
 //
 // Mirrors ArbiterHeartbeatRequest/Response in server/services/arbiter/arbiter-types.ts.

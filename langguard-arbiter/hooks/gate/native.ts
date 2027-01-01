@@ -1,6 +1,7 @@
-import type { Hook } from 'claude-code'
+import type { CatchHandler, Hook } from 'claude-code'
 import { loadedOptions } from '../config.ts'
 import { DEFAULT_CATASTROPHIC_DENY_LIST, catastrophicBlockReason, catastrophicShellEntry } from '../vendor/core/pure.ts'
+import { MODEL, effectiveMode, noteCatch } from './fail-mode.ts'
 import { inputOf } from './hooks.ts'
 
 const SWITCH_HINT = 'set the option "Skip the shell command check" of the LangGuard Arbiter plugin in /config'
@@ -16,4 +17,10 @@ export const gateNativeToolCall: Hook<'tool.call'> = ($, e, next) => {
   const { command } = inputOf(e)
   const entry = typeof command === 'string' ? catastrophicShellEntry(command, DEFAULT_CATASTROPHIC_DENY_LIST) : null
   return entry === null ? next(e) : { deny: nativeDeny(entry) }
+}
+
+// Without it the engine skips a gate that threw, and the command runs. The handler makes no $ call (R1).
+export const failNativeToolCall: CatchHandler<Hook<'tool.call'>> = ($, e, next) => {
+  noteCatch(next.called)
+  return next.called || effectiveMode() !== 'strict' ? next(e) : { deny: MODEL.unchecked }
 }

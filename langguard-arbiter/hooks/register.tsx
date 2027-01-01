@@ -16,7 +16,7 @@ import {
   noteToolFailure,
   recordPermissionRequest,
 } from './gate/hooks.ts'
-import { gateNativeToolCall } from './gate/native.ts'
+import { failNativeToolCall, gateNativeToolCall } from './gate/native.ts'
 import { addPostureContext } from './posture/prompt.ts'
 import { endSession, flushOnTurnComplete, recheckOnPress, resetPosture, startSession } from './state.ts'
 import { drawBand, drawPresence } from './ui/band.tsx'
@@ -49,7 +49,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', flushOnTurnComplete)
   on('session.end', endSession)
   on('tool.call', GATED, gateToolCall).catch(failToolCall)
-  on('tool.call', NATIVE_GATED, gateNativeToolCall)
+  on('tool.call', NATIVE_GATED, gateNativeToolCall).catch(failNativeToolCall)
   on('tool.check', GATED, gateToolCheck).catch(failToolCheck)
   on('mcp.call', gateMcpCall).catch(failMcpCall)
   on('config.set', OWN_ROWS, guardConfig).catch(failConfigSet)

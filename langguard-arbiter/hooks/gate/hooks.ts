@@ -1,12 +1,14 @@
 import type { CatchHandler, EngineInterface, Hook, Origin, PreToolUseResult, ToolCallInput, ToolCallResult } from 'claude-code'
 import { loadedOptions } from '../config.ts'
-import { SLOW_AFTER_MS, apply, askingRecordFor, callView, ledgerView, markSlow, needsAgentLabel, noteAgentLabel, recordIdForCheck, recordOf, watchSlow } from '../ledger.ts'
-import { hashInput, judge, scanWindowDefault, serializeInput, type JudgeContext, type JudgeIo } from '../verdict/source.ts'
-import { localAccess, noteCatches, noteJudgment, noteLocalOff, sessionFacts } from '../state.ts'
+import { SLOW_AFTER_MS, apply, askingRecordFor, callView, ledgerView, markSlow, markWithheld, needsAgentLabel, noteAgentLabel, recordIdForCheck, recordOf, watchSlow } from '../ledger.ts'
+import { hashInput, judge, judgeOutput, scanWindowDefault, serializeInput, type JudgeContext, type JudgeIo } from '../verdict/source.ts'
+import { localAccess, noteCatches, noteJudgment, noteLocalOff, outputInspected, sessionFacts } from '../state.ts'
 import { statusChanged, statusLineOf, statusShown } from '../ui/status.ts'
 import type { ArbiterHealth } from '../../types'
 import type { Judgment } from './machine.ts'
+import { checksOutput, isScriptCall, noteCheckedAtCall, resultTextOf, scriptOutputDeny } from '../evidence/output.ts'
 import { noteAskResolved, noteDecision, noteLocalMismatch } from '../evidence/queue.ts'
+import { noteOutputFault, noteOutputLocalBlock } from '../evidence/queue.ts'
 import { deviceQuarantine, indexFresh, indexRevision, indexScanWindow, remoteOnlyActive } from '../posture/index.ts'
 import type { LocalAccess } from '../local/tier.ts'
 import { normalizeToolName } from '../vendor/claude/tool-normalize.ts'
@@ -241,7 +243,34 @@ export const gateToolCall: Hook<'tool.call'> = async ($, e, next) => {
   const asked = askedDecision(id, decision)
   if (asked !== null) noteAskResolved('tool.call', evidenceCall, asked, outcome === 'denied-below' ? 'denied' : 'ran', after)
   publish($, id, after)
-  return ran
+  if (outcome === 'denied-below' || !isScriptCall(e.tool_use_id)) return ran
+  return checkScriptOutput($, call, e.tool_use_id, ran, decision.judgment.argsHash, after)
+}
+
+// A script of Code Mode reads the result of next(e), and the model reads that output only inside the row of the script. The row of the call reaches session.append after the script read it (measured on Claude Code 2.1.358), so the output check of a script call is here.
+async function checkScriptOutput($: EngineInterface, call: CallRef, toolUseId: string, ran: ToolCallResult, argsHash: string | null, at: number): Promise<ToolCallResult> {
+  if (!checksOutput(outputInspected())) return ran
+  noteCheckedAtCall(toolUseId)
+  const agent = call.agentId !== undefined ? { agentId: call.agentId } : {}
+  let judgment: Judgment
+  try {
+    judgment = await judgeOutput({ rawTool: call.rawTool, text: resultTextOf(ran), argsHash, ...agent }, judgeContext(ioFor($), localAccess(() => undefined)))
+  } catch {
+    judgment = { kind: 'fault', fault: { kind: 'internal', cause: 'throw' }, argsHash }
+  }
+  const deny = scriptOutputDeny(judgment, effectiveMode())
+  if (deny === null) return ran
+  // A throw here would reach failToolCall, which hands back the output that next gave.
+  try {
+    const evidenceCall = { rawTool: call.rawTool, toolUseId, ...agent }
+    markWithheld(call, judgment.kind === 'verdict' ? 'policy' : 'fault', at)
+    if (judgment.kind === 'fault') noteOutputFault(evidenceCall, judgment.fault.kind, at)
+    else if (judgment.from === 'local') noteOutputLocalBlock(evidenceCall, judgment.argsHash, at)
+    publish($, call.id, at)
+  } catch {
+    return { deny }
+  }
+  return { deny }
 }
 
 // The hash of a final input, measured before it is hashed: stableStringify

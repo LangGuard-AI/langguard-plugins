@@ -20959,7 +20959,7 @@ var require_fetch = __commonJS({
     function handleFetchDone(response) {
       finalizeAndReportTiming(response, "fetch");
     }
-    function fetch11(input2, init = void 0) {
+    function fetch12(input2, init = void 0) {
       webidl.argumentLengthCheck(arguments, 1, "globalThis.fetch");
       let p = createDeferredPromise();
       let requestObject;
@@ -21989,7 +21989,7 @@ var require_fetch = __commonJS({
       }
     }
     module.exports = {
-      fetch: fetch11,
+      fetch: fetch12,
       Fetch,
       fetching,
       finalizeAndReportTiming
@@ -26243,7 +26243,7 @@ var require_undici = __commonJS({
       err.stack = stack ? `${stack}
 ${captureLines}` : capture.stack;
     }
-    module.exports.fetch = function fetch11(init, options = void 0) {
+    module.exports.fetch = function fetch12(init, options = void 0) {
       return fetchImpl(init, options).catch((err) => {
         if (currentFilename) {
           appendFetchStackTrace(err, currentFilename);
@@ -29440,24 +29440,24 @@ var require_fs = __commonJS({
 var require_fetch2 = __commonJS({
   "node_modules/protobufjs/src/util/fetch.js"(exports, module) {
     "use strict";
-    module.exports = fetch11;
+    module.exports = fetch12;
     var asPromise = require_aspromise();
     var fs = require_fs();
-    function fetch11(filename, options, callback) {
+    function fetch12(filename, options, callback) {
       if (typeof options === "function") {
         callback = options;
         options = {};
       } else if (!options)
         options = {};
       if (!callback)
-        return asPromise(fetch11, this, filename, options);
+        return asPromise(fetch12, this, filename, options);
       if (!options.xhr && fs && fs.readFile)
         return fs.readFile(filename, function fetchReadFileCallback(err, contents) {
-          return err && typeof XMLHttpRequest !== "undefined" ? fetch11.xhr(filename, options, callback) : err ? callback(err) : callback(null, options.binary ? contents : contents.toString("utf8"));
+          return err && typeof XMLHttpRequest !== "undefined" ? fetch12.xhr(filename, options, callback) : err ? callback(err) : callback(null, options.binary ? contents : contents.toString("utf8"));
         });
-      return fetch11.xhr(filename, options, callback);
+      return fetch12.xhr(filename, options, callback);
     }
-    fetch11.xhr = function fetch_xhr(filename, options, callback) {
+    fetch12.xhr = function fetch_xhr(filename, options, callback) {
       var xhr = new XMLHttpRequest();
       xhr.onreadystatechange = function fetchOnReadyStateChange() {
         if (xhr.readyState !== 4)
@@ -31188,12 +31188,12 @@ var require_root = __commonJS({
             if (parsed.imports) {
               for (; i2 < parsed.imports.length; ++i2)
                 if (resolved2 = getBundledFileName(parsed.imports[i2]) || self2.resolvePath(filename2, parsed.imports[i2]))
-                  fetch11(resolved2, false, depth + 1);
+                  fetch12(resolved2, false, depth + 1);
             }
             if (parsed.weakImports) {
               for (i2 = 0; i2 < parsed.weakImports.length; ++i2)
                 if (resolved2 = getBundledFileName(parsed.weakImports[i2]) || self2.resolvePath(filename2, parsed.weakImports[i2]))
-                  fetch11(resolved2, true, depth + 1);
+                  fetch12(resolved2, true, depth + 1);
             }
           }
         } catch (err) {
@@ -31203,7 +31203,7 @@ var require_root = __commonJS({
           finish(null, self2);
         }
       }
-      function fetch11(filename2, weak, depth) {
+      function fetch12(filename2, weak, depth) {
         if (depth === void 0)
           depth = 0;
         filename2 = getBundledFileName(filename2) || filename2;
@@ -31257,7 +31257,7 @@ var require_root = __commonJS({
       }
       for (var i = 0, resolved; i < filename.length; ++i)
         if (resolved = self2.resolvePath("", filename[i]))
-          fetch11(resolved);
+          fetch12(resolved);
       if (sync) {
         self2.resolveAll();
         return self2;
@@ -36423,6 +36423,109 @@ function activeDeviceContext() {
   return activeContext;
 }
 
+// arbiter-core/src/audit/decision-reporter.ts
+var import_undici3 = __toESM(require_undici(), 1);
+var FLUSH_AT = 100;
+var QUEUE_LIMIT = 500;
+var MAX_PAUSE_SECONDS = 86400;
+var REFUSED_PAUSE_SECONDS = 3600;
+var UNTIL_PROCESS_RESTART_MS = Infinity;
+var NO_ROUTE_STATUSES = [404, 405, 410, 501];
+var REFUSED_STATUSES = [401, 403, 429];
+var DecisionReporter = class {
+  url;
+  opts;
+  now;
+  queue = [];
+  pausedUntil = 0;
+  sending = null;
+  timer = null;
+  constructor(opts) {
+    assertSecureUrl(opts.serverUrl);
+    this.url = `${opts.serverUrl.replace(/\/+$/, "")}/api/arbiter/decisions`;
+    this.opts = opts;
+    this.now = opts.now ?? Date.now;
+  }
+  /** Never throws and never waits: the verdict path calls it. */
+  record(record3) {
+    if (this.now() < this.pausedUntil) return;
+    this.queue.push(record3);
+    if (this.queue.length > QUEUE_LIMIT) this.queue.shift();
+    if (this.queue.length >= FLUSH_AT) void this.flush();
+  }
+  start() {
+    if (this.timer !== null) return;
+    this.timer = setInterval(() => void this.flush(), this.opts.flushIntervalMs ?? 5e3);
+    this.timer.unref?.();
+  }
+  async stop() {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    await this.flush();
+    await this.flush();
+  }
+  flush() {
+    this.sending ??= this.send().finally(() => {
+      this.sending = null;
+    });
+    return this.sending;
+  }
+  async send() {
+    if (this.queue.length === 0) return;
+    const events = this.queue.splice(0, this.queue.length);
+    try {
+      const token = await this.opts.tokenProvider();
+      if (!token) return;
+      const resp = await (0, import_undici3.fetch)(this.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ install_id: this.opts.installId, events }),
+        signal: AbortSignal.timeout(5e3),
+        ...this.opts.dispatcher ? { dispatcher: this.opts.dispatcher } : {}
+      });
+      if (NO_ROUTE_STATUSES.includes(resp.status)) {
+        this.pause(UNTIL_PROCESS_RESTART_MS);
+        return;
+      }
+      if (!resp.ok) {
+        this.opts.log?.(`[decisions] HTTP ${resp.status}: ${events.length} records dropped`);
+        if (REFUSED_STATUSES.includes(resp.status)) {
+          const retryAfter = Number(resp.headers.get("retry-after"));
+          this.pauseSeconds(retryAfter > 0 ? retryAfter : REFUSED_PAUSE_SECONDS);
+        }
+        return;
+      }
+      const answer = await resp.json().catch(() => null);
+      if (answer?.ok !== true) {
+        this.pause(UNTIL_PROCESS_RESTART_MS);
+        return;
+      }
+      const seconds = answer.paused_seconds;
+      if (typeof seconds === "number" && seconds > 0) this.pauseSeconds(seconds);
+    } catch (err) {
+      this.opts.log?.(`[decisions] send failed, ${events.length} records dropped: ${String(err)}`);
+    }
+  }
+  pauseSeconds(seconds) {
+    this.pause(Math.min(seconds, MAX_PAUSE_SECONDS) * 1e3);
+  }
+  pause(ms) {
+    this.pausedUntil = this.now() + ms;
+    this.queue = [];
+  }
+};
+var active = null;
+function enableDecisionReporter(opts) {
+  active = new DecisionReporter(opts);
+  return active;
+}
+function disableDecisionReporter() {
+  active = null;
+}
+function activeDecisionReporter() {
+  return active;
+}
+
 // arbiter-core/src/daemon/session-state.ts
 function verdictCacheKey(tool, argsHash, bundleRevision) {
   return `${bundleRevision}\0${tool}\0${argsHash ?? ""}`;
@@ -36564,7 +36667,7 @@ var SessionStore = class {
 };
 
 // arbiter-core/src/bundle/bundle-sync.ts
-var import_undici3 = __toESM(require_undici(), 1);
+var import_undici4 = __toESM(require_undici(), 1);
 import { createHash as createHash5 } from "node:crypto";
 
 // arbiter-core/src/bundle/bundle-cache.ts
@@ -36772,7 +36875,7 @@ var BundleSync = class {
     const startedAt = Date.now();
     let resp;
     try {
-      resp = await (0, import_undici3.fetch)(url2, {
+      resp = await (0, import_undici4.fetch)(url2, {
         method: "GET",
         headers,
         signal: AbortSignal.timeout(etag ? (LONG_POLL_SECONDS + 10) * 1e3 : 15e3)
@@ -36827,7 +36930,7 @@ var BundleSync = class {
 };
 
 // arbiter-core/src/bundle/machine-opa.ts
-var import_undici5 = __toESM(require_undici(), 1);
+var import_undici6 = __toESM(require_undici(), 1);
 import { execFile } from "node:child_process";
 import { createHash as createHash6 } from "node:crypto";
 import { closeSync as closeSync5, constants as fsConstants5, existsSync as existsSync4, openSync as openSync5, readFileSync as readFileSync11, renameSync as renameSync6, statSync as statSync2, unlinkSync as unlinkSync6, writeSync as writeSync5 } from "node:fs";
@@ -36835,7 +36938,7 @@ import { request } from "node:http";
 import { join as join14 } from "node:path";
 
 // arbiter-core/src/decision/local-eval.ts
-var import_undici4 = __toESM(require_undici(), 1);
+var import_undici5 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/contract/defaults.ts
 var DEFAULT_CATASTROPHIC_DENY_LIST = [
@@ -36858,7 +36961,7 @@ var LocalOpaClient = class {
   constructor(opts) {
     if (opts.socketPath !== void 0) {
       this.baseUrl = "http://localhost";
-      this.dispatcher = new import_undici4.Agent({ connect: { socketPath: opts.socketPath } });
+      this.dispatcher = new import_undici5.Agent({ connect: { socketPath: opts.socketPath } });
     } else if (opts.baseUrl !== void 0) {
       this.baseUrl = opts.baseUrl.replace(/\/$/, "");
       this.dispatcher = void 0;
@@ -36878,7 +36981,7 @@ var LocalOpaClient = class {
     const url2 = `${this.baseUrl}/v1/data/${path}`;
     let resp;
     try {
-      resp = await (0, import_undici4.fetch)(url2, {
+      resp = await (0, import_undici5.fetch)(url2, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: input2 }),
@@ -36902,7 +37005,7 @@ var LocalOpaClient = class {
    */
   async isHealthy() {
     try {
-      const resp = await (0, import_undici4.fetch)(`${this.baseUrl}/health`, {
+      const resp = await (0, import_undici5.fetch)(`${this.baseUrl}/health`, {
         method: "GET",
         signal: AbortSignal.timeout(2e3),
         ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
@@ -37446,7 +37549,7 @@ function nodeOpaIo() {
     // The socket through node:http; the key route through undici, so the proxy dispatcher of the daemon applies.
     fetch: async (url2, init) => {
       if (init?.socketPath === void 0) {
-        const res = await (0, import_undici5.fetch)(url2, { headers: init?.headers ?? {} });
+        const res = await (0, import_undici6.fetch)(url2, { headers: init?.headers ?? {} });
         return { status: res.status, ok: res.ok, text: await res.text() };
       }
       const socketPath = init.socketPath;
@@ -38695,6 +38798,8 @@ function requireLoader() {
   const CHOMPING_CLIP = 1;
   const CHOMPING_STRIP = 2;
   const CHOMPING_KEEP = 3;
+  const MAX_SEQ_KEY_ITEMS = 20;
+  const MAX_SEQ_KEY_LENGTH = 256;
   const PATTERN_NON_PRINTABLE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x84\x86-\x9F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/;
   const PATTERN_NON_ASCII_LINE_BREAKS = /[\x85\u2028\u2029]/;
   const PATTERN_FLOW_INDICATORS = /[,\[\]{}]/;
@@ -39004,22 +39109,41 @@ function requireLoader() {
       }
     }
   }
-  function storeMappingPair(state2, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startLineStart, startPos) {
-    if (Array.isArray(keyNode)) {
-      keyNode = Array.prototype.slice.call(keyNode);
-      for (let index = 0, quantity = keyNode.length; index < quantity; index += 1) {
-        if (Array.isArray(keyNode[index])) {
-          throwError(state2, "nested arrays are not supported inside keys");
+  function normalizeKey(key) {
+    if (Array.isArray(key)) {
+      let result = "";
+      for (let index = 0; index < key.length; index++) {
+        if (index === MAX_SEQ_KEY_ITEMS || result.length === MAX_SEQ_KEY_LENGTH) return result + "...";
+        let item = key[index];
+        if (Array.isArray(item)) return null;
+        if (index > 0) result += ",";
+        const remaining = MAX_SEQ_KEY_LENGTH - result.length;
+        if (item === null || item === void 0) {
+          item = "";
+        } else if (typeof item === "object") {
+          const cls = _class(item);
+          if (cls === "[object Object]") item = "[object Object]";
+          else if (cls === "[object Uint8Array]") item = "[Binary]";
         }
-        if (typeof keyNode === "object" && _class(keyNode[index]) === "[object Object]") {
-          keyNode[index] = "[object Object]";
-        }
+        const part = String(item);
+        if (part.length > remaining) return result + part.slice(0, remaining) + "...";
+        result += part;
       }
+      return result;
     }
-    if (typeof keyNode === "object" && _class(keyNode) === "[object Object]") {
-      keyNode = "[object Object]";
+    if (typeof key === "object" && key !== null) {
+      const cls = _class(key);
+      if (cls === "[object Object]") return "[object Object]";
+      if (cls === "[object Uint8Array]") return null;
     }
-    keyNode = String(keyNode);
+    return String(key);
+  }
+  function storeMappingPair(state2, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startLineStart, startPos) {
+    const normalizedKey = normalizeKey(keyNode);
+    if (normalizedKey === null) {
+      throwError(state2, Array.isArray(keyNode) ? "nested arrays are not supported inside keys" : "binary keys are not supported");
+    }
+    keyNode = normalizedKey;
     if (_result === null) {
       _result = {};
     }
@@ -61901,6 +62025,7 @@ async function assembleMonitor(opts) {
   let stopNetworkHeartbeat;
   let stopped = false;
   let machineOpa;
+  let decisionReporter;
   try {
     const config2 = opts.enforcementMode ? { ...deps.loadConfig(), enforcementMode: opts.enforcementMode } : deps.loadConfig();
     let cachedRevision = "";
@@ -61950,6 +62075,10 @@ async function assembleMonitor(opts) {
     });
     machineOpa?.start();
     const host = opts.host;
+    if (host !== void 0 && installId && env["ARBITER_DISABLE_GRAIL"] !== "1") {
+      decisionReporter = enableDecisionReporter({ serverUrl: host, tokenProvider: runtime.tokenProvider, installId, log });
+      decisionReporter.start();
+    }
     if (host === void 0) {
       log("no LangGuard host (stub mode): no bundle sync and no heartbeat");
     } else {
@@ -62081,6 +62210,8 @@ async function assembleMonitor(opts) {
     } catch (e) {
       log(`runtime.stop error: ${String(e)}`);
     }
+    await decisionReporter?.stop();
+    disableDecisionReporter();
     try {
       bundleSync?.stop();
     } catch (e) {
@@ -62099,10 +62230,10 @@ async function assembleMonitor(opts) {
 }
 
 // arbiter-core/src/net/proxy.ts
-var import_undici6 = __toESM(require_undici(), 1);
+var import_undici7 = __toESM(require_undici(), 1);
 function installGlobalProxyDispatcher() {
-  (0, import_undici6.setGlobalDispatcher)(
-    new import_undici6.EnvHttpProxyAgent({ keepAliveTimeout: 3e4, keepAliveMaxTimeout: 6e4 })
+  (0, import_undici7.setGlobalDispatcher)(
+    new import_undici7.EnvHttpProxyAgent({ keepAliveTimeout: 3e4, keepAliveMaxTimeout: 6e4 })
   );
 }
 
@@ -62126,7 +62257,7 @@ import { spawnSync } from "node:child_process";
 import { userInfo as userInfo2 } from "node:os";
 
 // arbiter-core/src/decision/remote-client.ts
-var import_undici7 = __toESM(require_undici(), 1);
+var import_undici8 = __toESM(require_undici(), 1);
 import { randomUUID as randomUUID3 } from "node:crypto";
 
 // arbiter-core/src/decision/policy-engine-client.ts
@@ -62227,7 +62358,7 @@ var RemoteArbiterClient = class {
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.tokenProvider = opts.tokenProvider;
     this.timeoutMs = opts.timeoutMs ?? 8e3;
-    this.dispatcher = opts.dispatcher ?? new import_undici7.EnvHttpProxyAgent({ keepAliveTimeout: 3e4, keepAliveMaxTimeout: 6e4 });
+    this.dispatcher = opts.dispatcher ?? new import_undici8.EnvHttpProxyAgent({ keepAliveTimeout: 3e4, keepAliveMaxTimeout: 6e4 });
     this.installId = opts.installId;
     this.daemonVersion = opts.daemonVersion;
   }
@@ -62292,7 +62423,7 @@ var RemoteArbiterClient = class {
         signal: AbortSignal.timeout(this.timeoutMs),
         dispatcher: this.dispatcher
       };
-      return await (0, import_undici7.fetch)(url2, fetchOpts);
+      return await (0, import_undici8.fetch)(url2, fetchOpts);
     } catch (err) {
       throw new EngineUnreachable(`arbiter remote unreachable at ${url2}: ${String(err)}`, err);
     }
@@ -62300,7 +62431,7 @@ var RemoteArbiterClient = class {
 };
 
 // arbiter-core/src/audit/grail-reporter.ts
-var import_undici8 = __toESM(require_undici(), 1);
+var import_undici9 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/contract/redact.ts
 var GONE = "[REDACTED]";
@@ -62552,7 +62683,7 @@ var GrailReporter = class {
         signal: AbortSignal.timeout(5e3),
         ...this.dispatcher ? { dispatcher: this.dispatcher } : {}
       };
-      const resp = await (0, import_undici8.fetch)(`${this.endpoint}/v1/logs`, fetchOpts);
+      const resp = await (0, import_undici9.fetch)(`${this.endpoint}/v1/logs`, fetchOpts);
       return { status: resp.status, ok: resp.ok };
     } catch (err) {
       this.log(`[grail] flush network error: ${String(err)}`);
@@ -63003,6 +63134,24 @@ async function runGate(input2, deps) {
   const out = await decide(input2, deps);
   if (out.evaluated === "cache" || out.evaluated === "local") {
     countLocalDecision(deps.hookEvent === "ext_proc" ? "gateway_mcp" : "hooks");
+    const decisions = deps.decisions === void 0 ? activeDecisionReporter() : deps.decisions;
+    if (decisions && input2.phase === "enforce" && out.verdict !== "ALLOW") {
+      const aiAppId = input2.aiAppId ?? (input2.agentName ? deriveAiAppId(input2.agentName, input2.sessionId) : void 0);
+      try {
+        decisions.record({
+          at: deps.now?.() ?? (/* @__PURE__ */ new Date()).toISOString(),
+          verdict: out.verdict,
+          evaluated: out.evaluated,
+          applied_rule: out.appliedRule,
+          tool: input2.rawTool ?? input2.tool,
+          session_id: input2.sessionId,
+          ...input2.agentName ? { agent_name: input2.agentName } : {},
+          ...aiAppId ? { ai_app_id: aiAppId } : {},
+          ...input2.userId ? { user_id: input2.userId } : {}
+        });
+      } catch {
+      }
+    }
   }
   return out;
 }
@@ -63510,7 +63659,7 @@ function hashArgs(args) {
 }
 
 // arbiter-core/src/hosted/client-tokens.ts
-var import_undici9 = __toESM(require_undici(), 1);
+var import_undici10 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/hosted/ext-proc/ext-proc-proto.ts
 var import_protobufjs = __toESM(require_protobufjs(), 1);
@@ -63522,10 +63671,10 @@ var DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 var DEFAULT_MAX_BODY = 1024 * 1024;
 
 // arbiter-core/src/bundle/bundle-key.ts
-var import_undici10 = __toESM(require_undici(), 1);
+var import_undici11 = __toESM(require_undici(), 1);
 
 // arbiter-core/src/bundle/opa-sidecar.ts
-var import_undici11 = __toESM(require_undici(), 1);
+var import_undici12 = __toESM(require_undici(), 1);
 var NonceAnswer = external_exports.object({ result: external_exports.string() });
 
 // arbiter-shell/src/tokenizer.ts

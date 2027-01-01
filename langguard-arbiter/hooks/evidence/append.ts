@@ -10,12 +10,9 @@ import { localAccess, noteUncheckedRun, outputInspected } from '../state.ts'
 import { noteOutputFault, noteOutputLocalBlock, noteRanUnchecked } from './queue.ts'
 import { normalizeToolName } from '../vendor/claude/tool-normalize.ts'
 import { judgeOutput, type JudgeIo } from '../verdict/source.ts'
+import { MODEL_OUTPUT, checksOutput, takeCheckedAtCall, textOf } from './output.ts'
 
-// Fixed text only: no server text may reach the model (L15).
-export const MODEL_OUTPUT = {
-  withhold: '[LangGuard] Output withheld by an organization policy.',
-  withhold_unchecked: '[LangGuard] Output withheld. LangGuard could not check it.',
-} as const
+export { MODEL_OUTPUT, checksOutput }
 
 const CALL = { plugin: 'langguard-arbiter', key: 'call' } as const
 const LEDGER = { plugin: 'langguard-arbiter', key: 'ledger' } as const
@@ -30,19 +27,6 @@ export const originToolOf = (e: SessionAppendInput): string => (e.origin?.kind =
 const MCP_RESOURCE_TOOLS: ReadonlySet<string> = new Set(['ReadMcpResourceTool', 'ListMcpResourcesTool'])
 
 export const isInspectedTool = (tool: string): boolean => tool.startsWith(MCP_PREFIX) || tool === UNKNOWN_TOOL || MCP_RESOURCE_TOOLS.has(tool)
-
-export const checksOutput = (value: boolean | 'unknown'): boolean => value !== false
-
-const textOf = (content: unknown): string => {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  const parts: string[] = []
-  for (const block of content) {
-    const text = (block as { text?: unknown } | null)?.text
-    if (typeof text === 'string') parts.push(text)
-  }
-  return parts.join('\n')
-}
 
 export function outputTextOf(message: SessionAppendMessage): string {
   const parts: string[] = []
@@ -165,6 +149,8 @@ async function rowFor($: EngineInterface, e: SessionAppendInput): Promise<Sessio
   if (ids.length > 0 && ids.every(id => didNotRun(recordOf(id)))) return e.message
   const at = await $.clock.now()
   if (tool.startsWith(MCP_PREFIX)) settleRuns($, e, tool, ids, at)
+  // gateToolCall checked this output before the script read it. The model reads it only inside the row of the script.
+  if (ids.length > 0 && ids.filter(takeCheckedAtCall).length === ids.length) return e.message
   if (!checksOutput(outputInspected())) return e.message
   const judgment = await judgeRow($, e, tool, ids[0])
   // session.append has no dialog, so an evidence ASK withholds like a BLOCK (UX spec M4).
